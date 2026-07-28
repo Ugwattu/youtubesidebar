@@ -1,4 +1,4 @@
-﻿#content-text.style-scope.ytd-comment-renderer {    margin-left:5px;}
+#content-text.style-scope.ytd-comment-renderer {    margin-left:5px;}
 .rotate90{
 	transform:rotate(90deg);
 -webkit-transform:rotate(90deg);
@@ -180,4 +180,63 @@ display:flex;
 flex:1;
 text-align: center;
 display: inline-block;
+}
+
+/* ===== SIDEBAR RESPONSIVE OVERRIDES ===== */
+/* Force #secondary visible when extension sidebar is active */
+body.ystyle-active ytd-watch-flexy #secondary,
+body.ystyle-active ytd-watch-flexy #secondary.ytd-watch-flexy {
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  max-height: none !important;
+  min-width: 300px;
+  flex-shrink: 0;
+}
+
+/* Keep two-column layout active at narrower widths */
+body.ystyle-active ytd-watch-flexy #columns,
+body.ystyle-active ytd-watch-flexy #columns.ytd-watch-flexy {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+}
+
+body.ystyle-active ytd-watch-flexy #primary,
+body.ystyle-active ytd-watch-flexy #primary.ytd-watch-flexy {
+  flex: 1 1 0% !important;
+  min-width: 0 !important;
+}
+
+/* Scale down menu bar tabs at narrower widths */
+@media (max-width: 1100px) {
+  body.ystyle-active #youtubestyle_menu_bar {
+    font-size: 100%;
+  }
+  body.ystyle-active #youtubestyle_menu_bar .menutxt {
+    padding-left: 6px !important;
+    padding-right: 6px !important;
+    font-size: 12px !important;
+  }
+}
+
+/* Very narrow: stack vertically but keep sidebar visible below video */
+@media (max-width: 700px) {
+  body.ystyle-active ytd-watch-flexy #columns,
+  body.ystyle-active ytd-watch-flexy #columns.ytd-watch-flexy {
+    flex-direction: column !important;
+    flex-wrap: wrap !important;
+  }
+
+  body.ystyle-active ytd-watch-flexy #secondary,
+  body.ystyle-active ytd-watch-flexy #secondary.ytd-watch-flexy {
+    min-width: 100% !important;
+    width: 100% !important;
+  }
+
+  body.ystyle-active #youtubestyle_menu_bar .menutxt {
+    padding-left: 4px !important;
+    padding-right: 4px !important;
+    font-size: 11px !important;
+  }
 }

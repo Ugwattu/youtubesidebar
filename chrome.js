@@ -150,6 +150,11 @@ chrome.runtime.sendMessage({ cmd: "ShowAppIcon" });
     $("#footer-container").css("display", "none");
     var comments_menu = $("#comments_menu");
     disableWindowScrollY();
+    $("body").addClass("ystyle-active");
+    // Force #secondary visible regardless of YouTube's responsive breakpoints
+    if (columnSecondary && columnSecondary.length > 0) {
+      columnSecondary.css("display", "block");
+    }
     if (comments_menu.length > 0) {
       return;
     }
@@ -737,6 +742,25 @@ if (button_style == BUTTON_STYLE_GOOGLE) {
       I.css("overflow-y", "auto");
     });
 
+    // Recalculate sidebar height on window resize so the panel stays correctly sized
+    $(window).off("resize.ystyle").on("resize.ystyle", function () {
+      if (current_style !== STYLE_TIGHT) return;
+      var newHeight = window.innerHeight - 80;
+      if (mastheader && mastheader.length > 0) {
+        var pad = columnSecondary.innerHeight() - columnSecondary.height();
+        newHeight = window.innerHeight - mastheader.height() - 140 - pad;
+      }
+      // Update sidebar children heights
+      sidebardiv.children().each(function (index) {
+        if (index === 0) return;
+        $(this).css("height", newHeight);
+      });
+      Object.entries(tab_divs).forEach(function ([key, tabdiv]) {
+        tabdiv.div.css("height", newHeight);
+      });
+      playlistdiv.css("--ytd-watch-flexy-panel-max-height", newHeight);
+    });
+
     $("video.video-stream.html5-main-video").each(function () {
       $(this).one("play", function () {
         var menu = $("#comments_menu");
@@ -850,6 +874,11 @@ if (button_style == BUTTON_STYLE_GOOGLE) {
 
   function recover() {
     enableWindowScrollY();
+    $("body").removeClass("ystyle-active");
+    // Restore YouTube's native responsive display on #secondary
+    if (columnSecondary && columnSecondary.length > 0) {
+      columnSecondary.css("display", "");
+    }
     $("#footer-container").css("display", "");
     var menu = $("#youtubestyle_menu_bar");
 
