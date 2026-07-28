@@ -151,7 +151,7 @@ chrome.runtime.sendMessage({ cmd: "ShowAppIcon" });
     var comments_menu = $("#comments_menu");
     disableWindowScrollY();
     $("body").addClass("ystyle-active");
-    // Force #secondary visible regardless of YouTube's responsive breakpoints
+    // Force #secondary visible as flex column (CSS order:-1 on #related keeps menu bar at top)
     if (columnSecondary && columnSecondary.length > 0) {
       columnSecondary.css("display", "block");
     }
