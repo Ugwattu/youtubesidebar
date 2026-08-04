@@ -602,6 +602,9 @@ thediv.hide();
       );
       // Auto-open on tab click
       menu.find("div.ys_menu.chat_menu").click(function () {
+          if ($(this).hasClass("focused")) {
+            return;
+          }
         if (typeof window.autoExpandChatElement === 'function') window.autoExpandChatElement();
       });
     }
