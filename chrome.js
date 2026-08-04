@@ -136,7 +136,7 @@ chrome.runtime.sendMessage({ cmd: "ShowAppIcon" });
   initAnchors();
 
   function enableWindowScrollY() {
-    $("body").css("overflow-y", "auto");
+    $("body").css("overflow-y", "");
   }
   function disableWindowScrollY() {
     $("body").css("overflow-y", "hidden");
@@ -412,7 +412,7 @@ thediv.hide();
           .find(".menutxt")
           .removeClass("ytSpecButtonShapeNextTonal")
           .addClass("ytSpecButtonShapeNextFilled");
-        if (ismaxwindow()) {
+        if (current_style === STYLE_TIGHT) {
           disableWindowScrollY();
         }
       });
@@ -745,6 +745,9 @@ if (button_style == BUTTON_STYLE_GOOGLE) {
     // Recalculate sidebar height on window resize so the panel stays correctly sized
     $(window).off("resize.ystyle").on("resize.ystyle", function () {
       if (current_style !== STYLE_TIGHT) return;
+      
+      disableWindowScrollY();
+
       var newHeight = window.innerHeight - 80;
       if (mastheader && mastheader.length > 0) {
         var pad = columnSecondary.innerHeight() - columnSecondary.height();
@@ -760,6 +763,14 @@ if (button_style == BUTTON_STYLE_GOOGLE) {
       });
       playlistdiv.css("--ytd-watch-flexy-panel-max-height", newHeight);
     });
+
+    $(document).off("fullscreenchange.ystyle webkitfullscreenchange.ystyle mozfullscreenchange.ystyle MSFullscreenChange.ystyle")
+               .on("fullscreenchange.ystyle webkitfullscreenchange.ystyle mozfullscreenchange.ystyle MSFullscreenChange.ystyle", function () {
+                   if (current_style === STYLE_TIGHT) {
+                       // Delay slightly to ensure this runs AFTER YouTube's internal DOM updates
+                       setTimeout(disableWindowScrollY, 250);
+                   }
+               });
 
     $("video.video-stream.html5-main-video").each(function () {
       $(this).one("play", function () {
@@ -875,6 +886,10 @@ if (button_style == BUTTON_STYLE_GOOGLE) {
   function recover() {
     enableWindowScrollY();
     $("body").removeClass("ystyle-active");
+
+    $(window).off("resize.ystyle");
+    $(document).off("fullscreenchange.ystyle webkitfullscreenchange.ystyle mozfullscreenchange.ystyle MSFullscreenChange.ystyle");
+
     // Restore YouTube's native responsive display on #secondary
     if (columnSecondary && columnSecondary.length > 0) {
       columnSecondary.css("display", "");
