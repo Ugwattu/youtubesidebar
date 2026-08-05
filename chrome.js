@@ -602,36 +602,79 @@ thediv.hide();
       );
       // Auto-open on tab click
       menu.find("div.ys_menu.chat_menu").click(function () {
-          if ($(this).hasClass("focused")) {
-            return;
-          }
         if (typeof window.autoExpandChatElement === 'function') window.autoExpandChatElement();
       });
     }
 
-    // Robust helper to automatically force YouTube's native Live Chat open
-    window.autoExpandChatElement = function() {
-      setTimeout(function () {
-        let liveChatFrame = $("ytd-live-chat-frame, #chat-container");
-        if (liveChatFrame.length > 0) {
-          if (liveChatFrame.attr("collapsed") !== undefined || liveChatFrame.hasClass("collapsed")) {
-            liveChatFrame.removeAttr("collapsed").removeClass("collapsed");
-          }
-          // Targets the internal button container used by YouTube to collapse/expand live chat
-          let showChatBtn = liveChatFrame.find("#show-hide-button ytd-toggle-button-renderer, #show-hide-button button, button:contains('Show chat')");
-          if (showChatBtn.length > 0) {
-            showChatBtn.each(function() {
-              // Only click the native toggle button if it isn't already expanded
-              if (this.getAttribute("aria-expanded") !== "true") {
-                if (typeof this.click === 'function') {
-                  this.click();
+      // Robust helper to automatically force YouTube's native Live Chat open
+      window.autoExpandChatElement = function() {
+        setTimeout(function () {
+          let liveChatFrame = $("ytd-live-chat-frame, #chat-container");
+          if (liveChatFrame.length > 0) {
+            // 1. Check if the outer frame is collapsed
+            let isCollapsed = liveChatFrame.attr("collapsed") !== undefined || liveChatFrame.hasClass("collapsed");
+            
+            // 2. Check if the inner chat iframe is actually visible on screen
+            let chatIframe = liveChatFrame.find("iframe#chatframe, iframe");
+            let isIframeVisible = false;
+            if (chatIframe.length > 0) {
+                let display = chatIframe.css("display");
+                let visibility = chatIframe.css("visibility");
+                let hiddenAttr = chatIframe.attr("hidden");
+                if (display !== "none" && visibility !== "hidden" && hiddenAttr === undefined) {
+                    if (chatIframe.width() > 50 && chatIframe.height() > 50) {
+                        isIframeVisible = true;
+                    }
                 }
-              }
-            });
+            }
+
+            // 3. Check the toggle button's state and text
+            let toggleBtn = liveChatFrame.find("#show-hide-button button, #show-hide-button ytd-toggle-button-renderer button").first();
+            let isBtnExpanded = false;
+            if (toggleBtn.length > 0) {
+                let aria = toggleBtn.attr("aria-expanded");
+                if (aria === "true") {
+                    isBtnExpanded = true;
+                } else {
+                    // Fallback: Check if the button text implies it's already open (e.g., "Hide chat")
+                    let txt = (toggleBtn.text() || "").toLowerCase();
+                    if (txt.includes("hide") || txt.includes("ocultar") || txt.includes("masquer") || txt.includes("ausblenden") || txt.includes("nascondi")) {
+                        isBtnExpanded = true;
+                    }
+                }
+            }
+
+            // === CORE FIX: If the chat is clearly already open, DO NOTHING ===
+            // This prevents the bug where clicking an already-open chat toggles it closed.
+            if (!isCollapsed && (isIframeVisible || isBtnExpanded)) {
+                return; 
+            }
+
+            // 4. If we reach here, the chat is closed. Force it open.
+            if (isCollapsed) {
+              liveChatFrame.removeAttr("collapsed").removeClass("collapsed");
+            }
+            
+            if (toggleBtn.length > 0 && !isBtnExpanded) {
+                if (typeof toggleBtn[0].click === 'function') {
+                    toggleBtn[0].click();
+                }
+            } else if (!isBtnExpanded) {
+                // Fallback for older/different layout structures
+                let showChatBtn = liveChatFrame.find("#show-hide-button ytd-toggle-button-renderer, button:contains('Show chat')");
+                if (showChatBtn.length > 0) {
+                  showChatBtn.each(function() {
+                    if (this.getAttribute("aria-expanded") !== "true") {
+                      if (typeof this.click === 'function') {
+                        this.click();
+                      }
+                    }
+                  });
+                }
+            }
           }
-        }
-      }, 500); // 500ms allows the frame and video stream to fully switch over
-    };
+        }, 500); // 500ms allows the frame and video stream to fully switch over
+      };
 
     if (playlistdiv.length == 1) {
       //playlistdiv.detach().appendTo(sidebardiv);
