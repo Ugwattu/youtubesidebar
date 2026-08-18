@@ -743,6 +743,15 @@ thediv.hide();
       let pad = columnSecondary.innerHeight() - columnSecondary.height();
       sidebarHeight = window.innerHeight - mastheader.height() - 140 - pad;
     }
+     // === STABLE SIDEBAR WIDTH: capture once, keep it fixed ===
+    if (columnSecondary && columnSecondary.length > 0) {
+      if (!window.ystyleSidebarWidth) {
+        window.ystyleSidebarWidth = Math.round(columnSecondary[0].getBoundingClientRect().width);
+      }
+      columnSecondary.css("width", window.ystyleSidebarWidth + "px");
+      columnSecondary.css("min-width", window.ystyleSidebarWidth + "px");
+      columnSecondary.css("max-width", window.ystyleSidebarWidth + "px");
+    }
 if (button_style == BUTTON_STYLE_GOOGLE) {
        menu
          .find(".menutxt")
@@ -813,9 +822,18 @@ if (button_style == BUTTON_STYLE_GOOGLE) {
     $(document).off("fullscreenchange.ystyle webkitfullscreenchange.ystyle mozfullscreenchange.ystyle MSFullscreenChange.ystyle")
                .on("fullscreenchange.ystyle webkitfullscreenchange.ystyle mozfullscreenchange.ystyle MSFullscreenChange.ystyle", function () {
                    if (current_style === STYLE_TIGHT) {
-                       // Delay slightly to ensure this runs AFTER YouTube's internal DOM updates
-                       setTimeout(disableWindowScrollY, 250);
-                   }
+                    // Delay slightly to ensure this runs AFTER YouTube's internal DOM updates
+                    setTimeout(function () {
+                      disableWindowScrollY();
+                      // === FIX: restore stable sidebar width + panel heights after fullscreen ===
+                      if (window.ystyleSidebarWidth && columnSecondary && columnSecondary.length > 0) {
+                        columnSecondary.css("width", window.ystyleSidebarWidth + "px");
+                        columnSecondary.css("min-width", window.ystyleSidebarWidth + "px");
+                        columnSecondary.css("max-width", window.ystyleSidebarWidth + "px");
+                      }
+                      $(window).trigger("resize.ystyle");
+                    }, 250);
+                }
                });
 
     $("video.video-stream.html5-main-video").each(function () {
@@ -930,77 +948,88 @@ if (button_style == BUTTON_STYLE_GOOGLE) {
   // src="blob:https%3A//www.youtube.com/a0841780-dd65-4825-bccf-46a921db42cc"></video>
 
   function recover() {
-    enableWindowScrollY();
-    $("body").removeClass("ystyle-active");
+      enableWindowScrollY();
+      $("body").removeClass("ystyle-active ystyle-tall-video");
+      
+      // === FIX 1: Stop the 1-second aspect ratio polling timer ===
+      if (window.ystyleAspectInterval) {
+          clearInterval(window.ystyleAspectInterval);
+          window.ystyleAspectInterval = null;
+      }
+      
+      // === FIX 2: Clear inline styles applied by v3 ===
+      // (Checks both global and local scope just to be safe)
+      if (typeof window.ystyleClearSize === 'function') {
+          window.ystyleClearSize(); 
+      } else if (typeof ystyleClearSize === 'function') {
+          ystyleClearSize();
+      }
+      
+      // Force YouTube to redraw player natively
+      window.dispatchEvent(new Event('resize')); 
+      
+      // === FIX 3: Remove ALL extension event listeners ===
+      $(window).off("resize.ystyle resize.ystyleAspect");
+      $(document).off("fullscreenchange.ystyle webkitfullscreenchange.ystyle mozfullscreenchange.ystyle MSFullscreenChange.ystyle");
 
-    $(window).off("resize.ystyle");
-    $(document).off("fullscreenchange.ystyle webkitfullscreenchange.ystyle mozfullscreenchange.ystyle MSFullscreenChange.ystyle");
+      // Restore YouTube's native responsive display on #secondary
+      if (columnSecondary && columnSecondary.length > 0) {
+        columnSecondary.css("display", "");
+        columnSecondary.css("width", "");
+        columnSecondary.css("min-width", "");
+        columnSecondary.css("max-width", "");
+      }
+      window.ystyleSidebarWidth = null;
+      
+      $("#footer-container").css("display", "");
+      var menu = $("#youtubestyle_menu_bar");
+      var playlist_undersidebar = sidebardiv.find("#player-playlist");
 
-    // Restore YouTube's native responsive display on #secondary
-    if (columnSecondary && columnSecondary.length > 0) {
-      columnSecondary.css("display", "");
-    }
-    $("#footer-container").css("display", "");
-    var menu = $("#youtubestyle_menu_bar");
+      if (menu.length == 0) {
+        return;
+      }
 
-    var playlist_undersidebar = sidebardiv.find("#player-playlist");
+      menu.remove();
+      current_style = STYLE_ORIG;
 
-    if (menu.length == 0) {
-      return;
-    }
+      if (true) {
+        $("#comments_holder_old").replaceWith(commentsdiv);
+        commentsdiv.addClass("ytd-watch");
+        commentsdiv.css("height", "");
+        commentsdiv.css("overflow-y", "");
+        commentsdiv.show();
+      }
 
-    menu.remove();
+      var des_holder = $("#desciption_holder_old");
+      if (des_holder.length > 0) {
+        $("#desciption_holder_old").replaceWith(desdiv);
+        desdiv.show();
+      }
 
-    current_style = STYLE_ORIG;
+      var meta_holder = $("#meta_holder_old");
+      if (meta_holder.length > 0) {
+        $("#meta_holder_old").replaceWith(metadiv);
+        metadiv.show();
+      }
 
-    if (true) {
-      $("#comments_holder_old").replaceWith(commentsdiv);
-      commentsdiv.addClass("ytd-watch");
-      commentsdiv.css("height", "");
-      commentsdiv.css("overflow-y", "");
-      commentsdiv.show();
-    }
+      if (playlistdiv.length == 1) {
+        $("#playlist_holder_old").replaceWith(playlistdiv);
+        playlistdiv.css("--ytd-watch-flexy-panel-max-height", "");
+        playlistdiv.show();
+      }
 
-    var des_holder = $("#desciption_holder_old");
-    if (des_holder.length > 0) {
-      $("#desciption_holder_old").replaceWith(desdiv);
-      desdiv.show();
-    }
-
-    var meta_holder = $("#meta_holder_old");
-    if (meta_holder.length > 0) {
-      $("#meta_holder_old").replaceWith(metadiv);
-      metadiv.show();
-    }
-
-    if (playlistdiv.length == 1) {
-      //playlist_undersidebar.remove();
-      //var playlistholder = $('#placeholder-playlist');
-      //playlistholder.addClass('player-height');
-      //playlistholder.css('margin-bottom', '');
-      //$('#player-playlist').show();
-
-      $("#playlist_holder_old").replaceWith(playlistdiv);
-      playlistdiv.css("--ytd-watch-flexy-panel-max-height", "");
-      playlistdiv.show();
-    }
-
-    if (true) {
-      sidebardiv.children().each(function () {
-        var that = $(this);
-        that.detach();
-      });
-      recommendsdiv.children().each(function () {
-        var that = $(this);
-        that.detach().appendTo(sidebardiv);
-      });
-    }
-    sidebardiv.css("height", "100%");
-    sidebardiv.css("overflow-y", "");
-    //recommendsdiv = $('#items');
-    //recommendsdiv.show();
-    //recommendsdiv = $('#watch7-sidebar-contents');
-    //recommendsdiv.show();
+      if (true) {
+        sidebardiv.children().each(function () {
+          var that = $(this);
+          that.detach();
+        });
+        recommendsdiv.children().each(function () {
+          var that = $(this);
+          that.detach().appendTo(sidebardiv);
+        });
+      }
+      sidebardiv.css("height", "100%");
+      sidebardiv.css("overflow-y", "");
   }
 
   function getVideoId() {
@@ -1367,12 +1396,108 @@ if (button_style == BUTTON_STYLE_GOOGLE) {
     localStorage.setItem("style", _style);
     current_style = _style;
   }
+ // === ASPECT RATIO DETECTION v4 (Safe for Window Resize) ===
+  if (window.ystyleAspectInterval) clearInterval(window.ystyleAspectInterval);
+  window.ystyleLastTall = null;
+
+  function ystyleEnforceSize(ratio) {
+    var maxH = Math.floor(window.innerHeight * 0.75); // 75% of screen height
+    var primary = document.querySelector("#primary");
+    var availW = primary ? primary.clientWidth : window.innerWidth;
+    var w = Math.min(Math.floor(maxH * ratio), availW);
+    var h = Math.floor(w / ratio);
+    
+    var layers = [
+      document.querySelector("#player-container-outer"),
+      document.querySelector("#player-container-inner"),
+      document.querySelector("#player-container"),
+      document.querySelector("#player-theater-container"),
+      document.querySelector("ytd-player"),
+      document.querySelector("ytd-player #container"),
+      document.querySelector("#movie_player"),
+    ];
+    layers.forEach(function (el) {
+      if (!el) return;
+      el.style.setProperty("width", w + "px", "important");
+      el.style.setProperty("height", h + "px", "important");
+      el.style.setProperty("max-width", w + "px", "important");
+      el.style.setProperty("max-height", h + "px", "important");
+      el.style.setProperty("margin-left", "auto", "important");
+      el.style.setProperty("margin-right", "auto", "important");
+    });
+    var vid = movie_player ? movie_player.find("video")[0] : null;
+    if (vid) {
+      vid.style.setProperty("width", w + "px", "important");
+      vid.style.setProperty("height", h + "px", "important");
+      vid.style.setProperty("object-fit", "contain", "important");
+    }
+  }
+
+  function ystyleClearSize() {
+    var props = ["width", "height", "max-width", "max-height", "margin-left", "margin-right", "object-fit"];
+    [document.querySelector("#player-container-outer"),
+      document.querySelector("#player-container-inner"),
+      document.querySelector("#player-container"),
+      document.querySelector("#player-theater-container"),
+      document.querySelector("ytd-player"),
+      document.querySelector("ytd-player #container"),
+      document.querySelector("#movie_player"),
+      movie_player ? movie_player.find("video")[0] : null].forEach(function (el) {
+      if (!el) return;
+      props.forEach(function (p) { el.style.removeProperty(p); });
+    });
+  }
+
+  function ystyleApplyAspectRatio(isResizeEvent) {
+    if (!document.body.classList.contains("ystyle-active")) return;
+    var flexy = document.querySelector("ytd-watch-flexy");
+    var vid = movie_player ? movie_player.find("video")[0] : null;
+    if (!flexy || !vid || !vid.videoWidth || !vid.videoHeight) return;
+    
+    var ratio = vid.videoWidth / vid.videoHeight;
+    var tall = ratio <= 1.4 && !flexy.hasAttribute("fullscreen");
+    
+    if (tall) {
+      if (window.ystyleLastTall !== true) {
+        window.ystyleLastTall = true;
+        $("body").addClass("ystyle-tall-video");
+      }
+      // Recalculate dimensions based on new window size
+      ystyleEnforceSize(ratio);
+    } else if (window.ystyleLastTall !== false) {
+      window.ystyleLastTall = false;
+      $("body").removeClass("ystyle-tall-video");
+      ystyleClearSize();
+      // CRITICAL FIX: ONLY dispatch synthetic resize if this wasn't triggered BY a native resize event.
+      // This prevents the infinite loop that causes the black screen/browser lag.
+      if (!isResizeEvent) {
+        window.dispatchEvent(new Event('resize'));
+      }
+    }
+  }
+
+  // Poll every 2 seconds to catch video changes safely
+  window.ystyleAspectInterval = setInterval(function() {
+      ystyleApplyAspectRatio(false);
+  }, 2000);
+
+  // Debounced window resize handler
+  var ystyleResizeTimer;
+  $(window).off("resize.ystyleAspect").on("resize.ystyleAspect", function () { 
+    clearTimeout(ystyleResizeTimer);
+    ystyleResizeTimer = setTimeout(function() {
+        // Recalculate sizes for tall videos, but tell the function NOT to dispatch synthetic resize
+        ystyleApplyAspectRatio(true); 
+    }, 150);
+  });
 
   var onTitleChange = function () {
     getCurrentStyle();
     if (current_style == STYLE_TIGHT) {
       tightStyle();
     }
+    ystyleLastTall = null; 
+    ystyleApplyAspectRatio();
     addLoopButton();
     if (updateMenu) {
       updateMenu();
@@ -1407,6 +1532,8 @@ if (button_style == BUTTON_STYLE_GOOGLE) {
   if (current_style == STYLE_TIGHT) {
     setTimeout(tightStyle, 1000);
   }
+  ystyleLastTall = null;
+  ystyleApplyAspectRatio();
   addLoopButton();
 
   chrome.runtime.onMessage.addListener(function (msg, _, sendResponse) {
