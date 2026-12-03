@@ -3,154 +3,118 @@
 <head>
 <meta charset="UTF-8">
 <title>YouTube Sidebar</title>
-
+<meta name="color-scheme" content="light dark">
 <style>
-*{
-    margin:0;
-    padding:0;
-    box-sizing:border-box;
+:root{
+    --bg:#ffffff; --fg:#222222; --card:#fafafa; --border:#e6e6e6; --accent:#1a73e8; --muted:#666666; --off:#cccccc;
 }
-
+@media (prefers-color-scheme: dark){
+    :root{ --bg:#1e1e1e; --fg:#eeeeee; --card:#2a2a2a; --border:#3a3a3a; --accent:#8ab4f8; --muted:#aaaaaa; --off:#555555; }
+}
+*{ margin:0; padding:0; box-sizing:border-box; }
 body{
-    width:300px;
-    padding:12px;
+    width:310px; padding:12px;
     font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
-    background:#ffffff;
-    color:#222;
+    background:var(--bg); color:var(--fg);
 }
-
-.header{
-    margin-bottom:12px;
-}
-
-.header h1{
-    font-size:16px;
-    font-weight:600;
-}
-
+.header{ margin-bottom:12px; }
+.header h1{ font-size:16px; font-weight:600; }
 .card{
-    background:#fafafa;
-    border:1px solid #e6e6e6;
-    border-radius:10px;
-    padding:10px;
-    margin-bottom:10px;
+    background:var(--card); border:1px solid var(--border);
+    border-radius:10px; padding:10px; margin-bottom:10px;
 }
-
-.row{
-    display:flex;
-    justify-content:space-between;
-    align-items:center;
-}
-
-.section-title{
-    font-size:13px;
-    font-weight:600;
-    margin-bottom:8px;
-}
-
-.radio-grid{
-    display:grid;
-    grid-template-columns:1fr 1fr;
-    gap:6px 12px;
-}
-
-.option{
-    display:flex;
-    align-items:center;
-    gap:6px;
-    font-size:13px;
-}
-
-input[type="radio"]{
-    margin:0;
-}
-
-.switch{
-    position:relative;
-    display:inline-block;
-    width:44px;
-    height:24px;
-}
-
-.switch input{
-    opacity:0;
-    width:0;
-    height:0;
-}
-
-.slider{
-    position:absolute;
-    inset:0;
-    background:#ccc;
-    border-radius:24px;
-    transition:.2s;
-    cursor:pointer;
-}
-
+.row{ display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.hint{ font-size:11px; color:var(--muted); margin-top:4px; }
+.section-title{ font-size:13px; font-weight:600; margin-bottom:8px; }
+.radio-grid{ display:grid; grid-template-columns:1fr 1fr; gap:6px 12px; }
+.option{ display:flex; align-items:center; gap:6px; font-size:13px; }
+input[type="radio"]{ margin:0; }
+.switch{ position:relative; display:inline-block; width:44px; height:24px; flex:none; }
+.switch input{ opacity:0; width:0; height:0; }
+.slider{ position:absolute; inset:0; background:var(--off); border-radius:24px; transition:.2s; cursor:pointer; }
 .slider:before{
-    content:"";
-    position:absolute;
-    height:18px;
-    width:18px;
-    left:3px;
-    top:3px;
-    background:white;
-    border-radius:50%;
-    transition:.2s;
+    content:""; position:absolute; height:18px; width:18px; left:3px; top:3px;
+    background:white; border-radius:50%; transition:.2s;
 }
-
-input:checked + .slider{
-    background:#1a73e8;
+input:checked + .slider{ background:var(--accent); }
+input:checked + .slider:before{ transform:translateX(20px); }
+input:focus-visible + .slider{ outline:2px solid var(--accent); outline-offset:2px; }
+details summary{ cursor:pointer; font-size:13px; font-weight:600; }
+.keys{ width:100%; margin-top:8px; border-collapse:collapse; font-size:12px; }
+.keys td{ padding:2px 0; vertical-align:top; }
+.keys td:first-child{ white-space:nowrap; padding-right:10px; }
+kbd{
+    display:inline-block; min-width:18px; padding:0 5px; border-radius:4px; text-align:center;
+    font:600 11px/18px monospace; background:var(--border);
 }
-
-input:checked + .slider:before{
-    transform:translateX(20px);
-}
-
-.footer{
-    border-top:1px solid #e6e6e6;
-    padding-top:8px;
-    text-align:center;
-    font-size:12px;
-}
-
-.footer a{
-    color:#1a73e8;
-    text-decoration:none;
-}
-
-.footer a:hover{
-    text-decoration:underline;
-}
+.footer{ border-top:1px solid var(--border); padding-top:8px; text-align:center; font-size:12px; }
+.footer a{ color:var(--accent); text-decoration:none; }
+.footer a:hover{ text-decoration:underline; }
 </style>
 </head>
-
 <body>
 
-<div class="header">
-    <h1>YouTube Sidebar</h1>
-</div>
+<div class="header"><h1>YouTube Sidebar</h1></div>
 
 <div class="card">
     <div class="row">
-        <span>Extension Enabled</span>
+        <span>Sidebar enabled</span>
         <label class="switch">
-            <input id="toggleswitcher" type="checkbox">
+            <input id="toggleswitcher" type="checkbox" aria-label="Sidebar enabled">
             <span class="slider"></span>
         </label>
     </div>
 </div>
 
-<div id="settings-container"></div>
+<div class="card">
+    <div class="row">
+        <span>Keyboard shortcuts</span>
+        <label class="switch">
+            <input id="shortcutswitcher" type="checkbox" aria-label="Keyboard shortcuts">
+            <span class="slider"></span>
+        </label>
+    </div>
+    <div class="hint">Plain keys only. Browser shortcuts (Ctrl/Alt/Cmd combos) are never touched.</div>
+    <details style="margin-top:8px">
+        <summary>Show shortcuts</summary>
+        <table class="keys">
+            <tr><td><kbd>G</kbd> then <kbd>H</kbd></td><td>Home</td></tr>
+            <tr><td><kbd>G</kbd> then <kbd>S</kbd></td><td>Subscriptions</td></tr>
+            <tr><td><kbd>G</kbd> then <kbd>Y</kbd></td><td>History</td></tr>
+            <tr><td><kbd>G</kbd> then <kbd>P</kbd></td><td>Playlists</td></tr>
+            <tr><td><kbd>G</kbd> then <kbd>W</kbd></td><td>Watch later</td></tr>
+            <tr><td><kbd>G</kbd> then <kbd>L</kbd></td><td>Liked videos</td></tr>
+            <tr><td><kbd>G</kbd> then <kbd>U</kbd></td><td>You</td></tr>
+            <tr><td><kbd>G</kbd> then <kbd>Q</kbd></td><td>Focus search</td></tr>
+            <tr><td><kbd>]</kbd> / <kbd>[</kbd></td><td>Next / previous sidebar tab</td></tr>
+            <tr><td><kbd>\</kbd></td><td>Toggle A-B loop</td></tr>
+            <tr><td><kbd>Esc</kbd></td><td>Cancel a G sequence</td></tr>
+        </table>
+    </details>
+</div>
+
+<div class="card">
+    <div class="section-title">Default Tab</div>
+    <div class="radio-grid">
+        <label class="option"><input type="radio" name="default_tab" value="0"><span>Info</span></label>
+        <label class="option"><input type="radio" name="default_tab" value="1"><span>Comments</span></label>
+        <label class="option"><input type="radio" name="default_tab" value="2"><span>Related</span></label>
+        <label class="option"><input type="radio" name="default_tab" value="3"><span>List</span></label>
+    </div>
+</div>
+
+<div class="card">
+    <div class="section-title">Button Style</div>
+    <div class="radio-grid">
+        <label class="option"><input type="radio" name="menu_btn_style" value="0"><span>YouTube</span></label>
+        <label class="option"><input type="radio" name="menu_btn_style" value="1"><span>Simple</span></label>
+    </div>
+</div>
 
 <div class="footer">
-    <a href="https://ugwattu.github.io/YouTube-SideBar-website/" target="_blank">
-        Website
-    </a>
+    <a href="https://ugwattu.github.io/YouTube-SideBar-website/" target="_blank" rel="noopener">Website</a>
     &nbsp;•&nbsp;
-    <a href="https://github.com/Ugwattu/youtubesidebar/issues" target="_blank">
-        Report Issue
-    </a>
+    <a href="https://github.com/Ugwattu/youtubesidebar/issues" target="_blank" rel="noopener">Report Issue</a>
 </div>
 
 <script src="vmenu.js"></script>

@@ -1,122 +1,45 @@
-(function() {
-    var myswitcher = document.getElementById('toggleswitcher');
-    var STYLE_TIGHT = '11';
-    var STYLE_RECOVER = '10';
+// Popup: reads and writes extension storage directly. Every open YouTube tab reacts
+// through storage.onChanged, so no tab lookup or messaging is needed here.
+(function () {
+  "use strict";
 
-    var current_style = null;
+  var DEFAULTS = { style: 11, default_tab: "2", menu_btn_style: "0", shortcuts_enabled: true };
+  var STYLE_ORIG = 10;
+  var STYLE_TIGHT = 11;
 
-    function getCurrentStyle(callbk) {
-        chrome.tabs.query({ active: true, lastFocusedWindow: true }, function(tabs) {
-            let tab = tabs[0];
-            chrome.tabs.sendMessage(tab.id, { cmd: 'getsid' }, function(response) {
-                if (response == undefined)
-                    return;
-                current_style = response.settings.style;
-                createSettingsUI(response.settings);
-                if (callbk != null) {
-                    callbk();
-                }
-            });
-        });
-    }
+  var sidebarSwitch = document.getElementById("toggleswitcher");
+  var shortcutSwitch = document.getElementById("shortcutswitcher");
 
-    getCurrentStyle(function() {
-        if (current_style == STYLE_RECOVER) {
-            myswitcher.checked = false;
-        } else {
-            myswitcher.checked = true;
-        }
+  function checkRadio(name, value) {
+    var el = document.querySelector('input[name="' + name + '"][value="' + value + '"]');
+    if (el) el.checked = true;
+  }
+
+  chrome.storage.local.get(DEFAULTS, function (s) {
+    void chrome.runtime.lastError;
+    s = s || DEFAULTS;
+    sidebarSwitch.checked = Number(s.style) !== STYLE_ORIG;
+    shortcutSwitch.checked = s.shortcuts_enabled !== false;
+    checkRadio("default_tab", String(s.default_tab));
+    checkRadio("menu_btn_style", String(s.menu_btn_style));
+  });
+
+  sidebarSwitch.addEventListener("change", function () {
+    chrome.storage.local.set({ style: sidebarSwitch.checked ? STYLE_TIGHT : STYLE_ORIG });
+  });
+
+  shortcutSwitch.addEventListener("change", function () {
+    chrome.storage.local.set({ shortcuts_enabled: shortcutSwitch.checked });
+  });
+
+  ["default_tab", "menu_btn_style"].forEach(function (name) {
+    document.querySelectorAll('input[name="' + name + '"]').forEach(function (input) {
+      input.addEventListener("change", function () {
+        if (!input.checked) return;
+        var update = {};
+        update[name] = input.value;
+        chrome.storage.local.set(update);
+      });
     });
-
-    myswitcher.addEventListener('click', function(e) {
-        var isEnabled = myswitcher.checked;
-        var msg = isEnabled ? 'style_tight' : 'style_recover';
-        chrome.tabs.query({ active: true, lastFocusedWindow: true }, function(tabs) {
-            let tab = tabs[0];
-            chrome.tabs.sendMessage(tab.id, { cmd: msg });
-            window.close();
-        });
-    });
-
-    function createSettingsUI(settings) {
-        var container = document.getElementById('settings-container');
-
-        var defaultTabCard = document.createElement('div');
-        defaultTabCard.className = 'card';
-        defaultTabCard.innerHTML = `
-            <div class="section-title">Default Tab</div>
-            <div class="radio-grid">
-                <label class="option">
-                    <input type="radio" name="default_tab" value="0" id="default_tab_meta">
-                    <span>Info</span>
-                </label>
-                <label class="option">
-                    <input type="radio" name="default_tab" value="1" id="default_tab_comments">
-                    <span>Comments</span>
-                </label>
-                <label class="option">
-                    <input type="radio" name="default_tab" value="2" id="default_tab_related">
-                    <span>Related</span>
-                </label>
-                <label class="option">
-                    <input type="radio" name="default_tab" value="3" id="default_tab_list">
-                    <span>List</span>
-                </label>
-            </div>
-        `;
-        container.appendChild(defaultTabCard);
-
-        var defaultTab = settings.default_tab;
-        if (defaultTab == "0") {
-            document.getElementById('default_tab_meta').checked = true;
-        } else if (defaultTab == "1") {
-            document.getElementById('default_tab_comments').checked = true;
-        } else if (defaultTab == "2") {
-            document.getElementById('default_tab_related').checked = true;
-        } else if (defaultTab == "3") {
-            document.getElementById('default_tab_list').checked = true;
-        }
-
-        defaultTabCard.querySelectorAll('input[name="default_tab"]').forEach(function(input) {
-            input.addEventListener('change', function() {
-                var value = this.value;
-                chrome.tabs.query({ active: true, lastFocusedWindow: true }, function(tabs) {
-                    chrome.tabs.sendMessage(tabs[0].id, { cmd: 'update_setting', key: 'default_tab', value: value });
-                });
-            });
-        });
-
-        var buttonStyleCard = document.createElement('div');
-        buttonStyleCard.className = 'card';
-        buttonStyleCard.innerHTML = `
-            <div class="section-title">Button Style</div>
-            <div class="radio-grid">
-                <label class="option">
-                    <input type="radio" name="btn_style" value="0" id="btn_style_google">
-                    <span>Google</span>
-                </label>
-                <label class="option">
-                    <input type="radio" name="btn_style" value="1" id="btn_style_simple">
-                    <span>Simple</span>
-                </label>
-            </div>
-        `;
-        container.appendChild(buttonStyleCard);
-
-        var btnStyle = settings.menu_btn_style;
-        if (btnStyle == "0") {
-            document.getElementById('btn_style_google').checked = true;
-        } else if (btnStyle == "1") {
-            document.getElementById('btn_style_simple').checked = true;
-        }
-
-        buttonStyleCard.querySelectorAll('input[name="btn_style"]').forEach(function(input) {
-            input.addEventListener('change', function() {
-                var value = this.value;
-                chrome.tabs.query({ active: true, lastFocusedWindow: true }, function(tabs) {
-                    chrome.tabs.sendMessage(tabs[0].id, { cmd: 'update_setting', key: 'menu_btn_style', value: value });
-                });
-            });
-        });
-    }
+  });
 })();

@@ -1,1422 +1,655 @@
-var getMessage = function (name, defaultv) {
-  return chrome.i18n.getMessage(name, defaultv);
-};
-
-chrome.runtime.sendMessage({ cmd: "ShowAppIcon" });
-
+// YouTube Sidebar - content script
 (function () {
-  var current_style = null;
+  "use strict";
+  if (window.__ystyleInit) return;
+  window.__ystyleInit = true;
+
+  // ------------------------------------------------------------------ settings
   var STYLE_TIGHT = 11;
   var STYLE_ORIG = 10;
-  var playlist_left_old;
-  var movie_player = null;
-  var enable_tab_desc_menu = false;
-  var enable_tab_meta_menu = true;
-  var enable_tab_chat_menu = true;
-  var mastheader = null;
-  var commentsdiv = null;
-  var sidebardiv = null;
-  var recommendsdiv = null;
-  var playlistdiv = null;
+  var BUTTON_STYLE_GOOGLE = "0";
+  var DEFAULTS = {
+    style: STYLE_TIGHT, // enabled out of the box
+    default_tab: "2", // 0 info, 1 comments, 2 related, 3 list
+    menu_btn_style: "0",
+    shortcuts_enabled: true
+  };
+  var DEFAULT_TAB_IDS = { "0": "meta_menu", "1": "comments_menu", "2": "recommend_menu", "3": "list_menu" };
+  var MENU_TITLES = { comments: "Comments", related: "Related", meta: "Info", chat: "Chat", list: "List" };
+  var S = $.extend({}, DEFAULTS);
+
+  function normalizeSettings() {
+    S.style = Number(S.style) === STYLE_ORIG ? STYLE_ORIG : STYLE_TIGHT;
+    S.default_tab = String(S.default_tab);
+    if (!DEFAULT_TAB_IDS[S.default_tab]) S.default_tab = DEFAULTS.default_tab;
+    S.menu_btn_style = String(S.menu_btn_style) === "1" ? "1" : "0";
+    S.shortcuts_enabled = S.shortcuts_enabled !== false;
+  }
+
+  function isEnabled() {
+    return S.style === STYLE_TIGHT;
+  }
+
+  // Settings now live in extension storage (not the page's localStorage).
+  // Old values are migrated once.
+  function loadSettings(done) {
+    chrome.storage.local.get(null, function (stored) {
+      void chrome.runtime.lastError;
+      stored = stored || {};
+      if (!stored.migrated) {
+        var legacy = {};
+        try {
+          var ls = window.localStorage;
+          var st = ls.getItem("style");
+          if (st === "10" || st === "11") legacy.style = Number(st);
+          var dt = ls.getItem("default_tab");
+          if (dt !== null && DEFAULT_TAB_IDS[dt]) legacy.default_tab = dt;
+          var bs = ls.getItem("menu_btn_style");
+          if (bs === "0" || bs === "1") legacy.menu_btn_style = bs;
+        } catch (e) {
+          /* storage blocked: nothing to migrate */
+        }
+        Object.keys(legacy).forEach(function (k) {
+          if (stored[k] === undefined) stored[k] = legacy[k];
+        });
+        legacy.migrated = true;
+        chrome.storage.local.set(legacy);
+      }
+      Object.keys(DEFAULTS).forEach(function (k) {
+        if (stored[k] !== undefined) S[k] = stored[k];
+      });
+      normalizeSettings();
+      done();
+    });
+  }
+
+  // ------------------------------------------------------------------- state
+  var movie_player = $();
+  var mastheader = $();
+  var commentsdiv = $();
+  var sidebardiv = $();
+  var recommendsdiv = $();
+  var playlistdiv = $();
   var desdiv = null;
   var metadiv = null;
-  var chatdiv = null;
-  var playlistholder = $("#placeholder-playlist");
-  var html5video = null;
-  //var desdiv_selecotr             = '#primary-inner>#info';
-  var YOUTUBE_VERSION = "3";
-  var columnSecondary = null;
-  var columnPrimary = null;
-  var settingsDom = null;
-  var isYoutube = true;
-  var DEFAULT_TAB_META = "0";
-  var DEFAULT_TAB_COMMENTS = "1";
-  var DEFAULT_TAB_RELATED = "2";
-  var DEFAULT_TAB_LIST = "3";
-  var BUTTON_STYLE_GOOGLE = "0";
-  var BUTTON_STYLE_YOU = "1";
-  var button_style = localStorage.getItem("menu_btn_style") || "0";
-  var lastProgressbarWidth = 0;
-  var menu_titles = {
-    comments: "Comments",
-    related: "Related",
-    meta: "Info",
-    settings: "Settings",
-    chat: "Chat",
-  };
-  var tab_divs = {};
-  // function info(a){console.log(a);}
-  function info(a) {}
+  var chatdiv = $();
+  var columnPrimary = $();
+  var columnSecondary = $();
 
-  function load_ready() {
+  var menu = null;
+  var tabs = []; // {menuid, div, mode, placeholder, mymenu, onShow}
+  var built = false;
+  var currentTab = null;
+  var userPickedTab = false;
+  var sidebarHeight = 600;
+  var sidebarWidth = null;
+  var attempts = 0;
+  var retryTimer = null;
+  var lastUrlKey = null;
+  var commentsKickedFor = null;
+
+  function getVideoId() {
+    try {
+      return new URLSearchParams(location.search).get("v") || undefined;
+    } catch (e) {
+      return undefined;
+    }
+  }
+
+  function isWatchPage() {
+    return location.pathname === "/watch" && !!getVideoId();
+  }
+
+  function tabById(menuid) {
+    for (var i = 0; i < tabs.length; i++) if (tabs[i].menuid === menuid) return tabs[i];
+    return null;
+  }
+
+  // ----------------------------------------------------------------- anchors
+  function initAnchors() {
+    movie_player = $("#movie_player");
+    sidebardiv = $("#related");
+    mastheader = $("#masthead");
+    commentsdiv = $("#comments");
+    var columns = $("#columns").first();
+    columnPrimary = columns.find("#primary").first();
+    columnSecondary = columns.find("#secondary").first();
+    playlistdiv = columns.find("#playlist");
+    chatdiv = columnSecondary.find("#chat-container");
+    var below = columnPrimary.find("#below");
+    desdiv = below.find("#top-row").first();
+    metadiv = below.find("#bottom-row").first();
+    if (desdiv.length === 0 || metadiv.length === 0 || desdiv.text().trim().length < 10) {
+      desdiv = null;
+      metadiv = null;
+    }
+    recommendsdiv = $("<div id='watch7-sidebar-contents'></div>");
+  }
+
+  function anchorsReady() {
     return (
-      movie_player != null &&
-      commentsdiv != null &&
-      desdiv != null &&
+      movie_player.length > 0 &&
       commentsdiv.length > 0 &&
-      desdiv.length > 0
+      sidebardiv.length > 0 &&
+      columnSecondary.length > 0 &&
+      columnPrimary.length > 0
     );
   }
-  function ismaxwindow() {
-    return screen.availWidth - window.innerWidth === 0;
-  }
-  function initAnchorsYoutube() {
-    isYoutube = true;
-    movie_player = $("#movie_player");
-    html5video = movie_player.find("video")[0];
-    if (undefined == getVideoId()) return;
-    if (YOUTUBE_VERSION == "3") {
-      sidebardiv = $("#related");
-      recommendsdiv = $("<div id='watch7-sidebar-contents'></div>");
-      mastheader = $("#masthead");
-      commentsdiv = $("#comments");
-      let columns = $("#columns:first");
-      columnPrimary = columns.find("#primary:first");
-      columnSecondary = columns.find("#secondary:first");
-      playlistdiv = columns.find("#playlist");
-      chatdiv = columnSecondary.find("#chat-container");
 
-      let _desdiv = columnPrimary.find("#below");
-      let aa = _desdiv.find("#top-row:first");
-      let bb = _desdiv.find("#bottom-row:first");
-      desdiv = aa;
-      metadiv = bb;
-
-      if (0) {
-        let cc = _desdiv.find("#info:first");
-        let dd = _desdiv.find("#meta:first");
-        desdiv = cc;
-        metadiv = dd;
-      }
-
-      var l = desdiv.text().trim();
-      if (l.length < 10) {
-        desdiv = null;
-        metadiv = null;
-      }
-    }
-
-    if (YOUTUBE_VERSION == "2") {
-      sidebardiv = $("#related");
-      recommendsdiv = $("<div id='watch7-sidebar-contents'></div>");
-      mastheader = $("#masthead");
-      commentsdiv = $("#comments");
-      playlistdiv = $("#playlist");
-      desdiv = $("#main").find("#info");
-      metadiv = $("#main").find("#meta");
-      desdiv = columnPrimary.find("ytd-watch-metadata");
-    }
-    if (YOUTUBE_VERSION == "1") {
-      sidebardiv = $("#related");
-      recommendsdiv = $("<div id='watch7-sidebar-contents'></div>");
-      mastheader = $("#masthead-positioner");
-      commentsdiv = $("#comments");
-      playlistdiv = $("#playlist");
-      desdiv = $("#info");
-      metadiv = $("#main").find("#meta");
-      desdiv = columnPrimary.find("ytd-watch-metadata");
-    }
-    if (YOUTUBE_VERSION == "0") {
-      mastheader = $("#masthead-positioner");
-      commentsdiv = $("#watch-discussion");
-      sidebardiv = $("#watch7-sidebar");
-      recommendsdiv = $("#watch7-sidebar-contents");
-      playlistdiv = $("#player-playlist");
-      desdiv = $("#action-panel-details");
-      metadiv = $("#watch7-content");
-      desdiv = columnPrimary.find("ytd-watch-metadata");
-    }
+  function inDom(jq) {
+    return !!(jq && jq.length && document.documentElement.contains(jq[0]));
   }
 
-  function initAnchors() {
-    if (load_ready()) return;
-    initAnchorsYoutube();
+  function isBuiltValid() {
+    return built && menu && inDom(menu) && inDom(sidebardiv) && inDom(commentsdiv);
   }
 
-  initAnchors();
-
-  function enableWindowScrollY() {
-    $("body").css("overflow-y", "");
-  }
-  function disableWindowScrollY() {
-    $("body").css("overflow-y", "hidden");
-  }
-  var initCount = 0;
-  var updateMenu = null;
-  function tightStyle() {
-    if (undefined == getVideoId()) return;
-    initCount++;
-    var cur_tab = localStorage.getItem("default_tab");
-    $("#footer-container").css("display", "none");
-    var comments_menu = $("#comments_menu");
-    disableWindowScrollY();
+  // --------------------------------------------------------- page lock / unlock
+  // Scrolling is only locked while a video page is shown (CSS: body.ystyle-active).
+  // Any non-video page (home, search, channel...) gets normal scrolling back.
+  function lockPage() {
     $("body").addClass("ystyle-active");
-    // Force #secondary visible as flex column (CSS order:-1 on #related keeps menu bar at top)
-    if (columnSecondary && columnSecondary.length > 0) {
-      columnSecondary.css("display", "block");
+    $("#footer-container").css("display", "none");
+    startAspectWatcher();
+  }
+
+  function releasePage() {
+    var body = $("body");
+    if (body.hasClass("ystyle-active") || body.hasClass("ystyle-tall-video")) {
+      body.removeClass("ystyle-active ystyle-tall-video");
+      $("#footer-container").css("display", "");
     }
-    if (comments_menu.length > 0) {
+    stopAspectWatcher();
+    clearPlayerSize();
+  }
+
+  // ------------------------------------------------------------------ layout
+  function computeSidebarHeight() {
+    var h = window.innerHeight - 80;
+    if (mastheader.length > 0 && columnSecondary.length > 0) {
+      var pad = columnSecondary.innerHeight() - columnSecondary.height();
+      h = window.innerHeight - mastheader.height() - 140 - pad;
+    }
+    return Math.max(200, h);
+  }
+
+  function applyHeights() {
+    if (!built) return;
+    sidebarHeight = computeSidebarHeight();
+    var h = sidebarHeight + "px";
+    sidebardiv.children(".ystyle_tab").css({ height: h, "overflow-y": "auto" });
+    tabs.forEach(function (t) {
+      if (t.mode !== "overlay") t.div.css({ height: h, "overflow-y": "auto" });
+    });
+    if (playlistdiv.length) playlistdiv.css("--ytd-watch-flexy-panel-max-height", h);
+    layoutChat();
+  }
+
+  function applySidebarWidth() {
+    if (columnSecondary.length === 0) return;
+    if (!sidebarWidth) sidebarWidth = Math.round(columnSecondary[0].getBoundingClientRect().width);
+    if (!sidebarWidth) return;
+    columnSecondary.css({
+      width: sidebarWidth + "px",
+      "min-width": sidebarWidth + "px",
+      "max-width": sidebarWidth + "px"
+    });
+  }
+
+  // --------------------------------------------------------------- chat overlay
+  var CHAT_PROPS = [
+    "position", "top", "left", "width", "height", "z-index", "background", "border",
+    "box-shadow", "outline", "margin", "padding", "border-radius", "overflow", "display"
+  ];
+  var CHAT_INNER = "iframe, #chatframe, ytd-live-chat-frame, #framework-container";
+  var CHAT_INNER_PROPS = ["width", "height", "margin", "padding", "display"];
+
+  function layoutChat() {
+    var t = tabById("chat_menu");
+    if (!t || currentTab !== "chat_menu" || !menu) return;
+    var menuHeight = menu.outerHeight() || 45;
+    columnSecondary.css("position", "relative");
+    t.div.each(function () {
+      var s = this.style;
+      s.setProperty("position", "absolute", "important");
+      s.setProperty("top", menuHeight + 20 + "px", "important");
+      s.setProperty("left", "5px", "important");
+      s.setProperty("width", "calc(100% - 10px)", "important");
+      s.setProperty("height", sidebarHeight - 10 + "px", "important");
+      s.setProperty("z-index", "9999", "important");
+      s.setProperty("background", "var(--yt-spec-base-background, var(--yt-spec-general-background, #0f0f0f))", "important");
+      s.setProperty("border", "none", "important");
+      s.setProperty("box-shadow", "none", "important");
+      s.setProperty("outline", "none", "important");
+      s.setProperty("margin", "0px", "important");
+      s.setProperty("padding", "0px", "important");
+      s.setProperty("display", "block", "important");
+      s.setProperty("border-radius", "12px", "important");
+      s.setProperty("overflow", "hidden", "important");
+    });
+    t.div.removeAttr("hidden").removeAttr("collapsed");
+    t.div.find(CHAT_INNER).each(function () {
+      CHAT_INNER_PROPS.forEach(function (p) {
+        this.style.setProperty(p, p === "display" ? "block" : p === "width" || p === "height" ? "100%" : "0px", "important");
+      }, this);
+    });
+  }
+
+  function resetChat(div) {
+    div.each(function () {
+      CHAT_PROPS.forEach(function (p) {
+        this.style.removeProperty(p);
+      }, this);
+    });
+    div.find(CHAT_INNER).each(function () {
+      CHAT_INNER_PROPS.forEach(function (p) {
+        this.style.removeProperty(p);
+      }, this);
+    });
+  }
+
+  function autoExpandChat() {
+    setTimeout(function () {
+      var frame = $("ytd-live-chat-frame").first();
+      if (frame.length === 0) return;
+      var collapsed = frame.attr("collapsed") !== undefined || frame.hasClass("collapsed");
+      var iframe = frame.find("iframe#chatframe, iframe").first();
+      var iframeVisible = false;
+      if (iframe.length > 0 && iframe.css("display") !== "none" && iframe.css("visibility") !== "hidden" &&
+          iframe.attr("hidden") === undefined) {
+        iframeVisible = iframe.width() > 50 && iframe.height() > 50;
+      }
+      var btn = frame.find("#show-hide-button button").first();
+      var expanded = btn.attr("aria-expanded") === "true";
+      if (!collapsed && (iframeVisible || expanded)) return; // already open: don't toggle it shut
+      if (collapsed) frame.removeAttr("collapsed").removeClass("collapsed");
+      if (btn.length > 0 && !expanded && typeof btn[0].click === "function") btn[0].click();
+    }, 500);
+  }
+
+  function autoExpandPlaylist() {
+    setTimeout(function () {
+      var live = $("#columns #playlist, ytd-playlist-panel-renderer");
+      if (live.length === 0) return;
+      if (live.attr("collapsed") !== undefined || live.hasClass("collapsed")) {
+        live.removeAttr("collapsed").removeClass("collapsed");
+      }
+      live.find("#playlist-action-menu ytd-toggle-button-renderer, button[aria-expanded='false'], #expand-button")
+        .each(function () {
+          if (typeof this.click === "function") this.click();
+        });
+    }, 350);
+  }
+
+  function autoExpandMeta() {
+    setTimeout(function () {
+      if (!metadiv) return;
+      var expand = metadiv.find("#expand, #expand-button, ytd-text-inline-expander[collapsed], #description-inline-expander[collapsed]");
+      if (expand.length > 0) {
+        expand.css("right", 0);
+        expand.each(function () {
+          if (typeof this.click === "function") this.click();
+        });
+      }
+    }, 50);
+  }
+
+  function kickComments() {
+    var vid = getVideoId();
+    var has = commentsdiv.find("ytd-comment-thread-renderer, ytd-comment-view-model, #comment").length > 0;
+    if (has || commentsKickedFor === vid) return;
+    commentsKickedFor = vid; // do the scroll nudge once per video, not on every click
+    window.scrollTo(0, document.body.scrollHeight || document.documentElement.scrollHeight);
+    setTimeout(function () {
+      window.scrollTo(0, 0);
+    }, 100);
+  }
+
+  // -------------------------------------------------------------------- tabs
+  function visibleTabs() {
+    return tabs.filter(function (t) {
+      return t.mymenu.css("display") !== "none";
+    });
+  }
+
+  // Same behaviour as the original: the previously focused tab goes Filled -> Tonal,
+  // the new one Tonal -> Filled (applied in both button styles, as before).
+  function setFocused(menuid) {
+    menu.find(".focused")
+      .removeClass("focused")
+      .find(".menutxt")
+      .removeClass("ytSpecButtonShapeNextFilled")
+      .addClass("ytSpecButtonShapeNextTonal");
+    var t = tabById(menuid);
+    if (t) {
+      t.mymenu
+        .addClass("focused")
+        .find(".menutxt")
+        .removeClass("ytSpecButtonShapeNextTonal")
+        .addClass("ytSpecButtonShapeNextFilled");
+    }
+  }
+
+  function showOnly(menuid) {
+    tabs.forEach(function (t) {
+      var active = t.menuid === menuid;
+      if (t.mode === "tab") {
+        if (active) t.div.css("overflow-x", "hidden").show();
+        else t.div.hide();
+      } else if (t.mode === "swap") {
+        if (active) {
+          t.div.detach().appendTo(sidebardiv);
+          t.div.css("display", "");
+        } else {
+          t.div.css("display", "none");
+          if (t.placeholder && inDom(t.placeholder)) t.div.detach().insertAfter(t.placeholder);
+        }
+      } else if (t.mode === "overlay") {
+        if (active) {
+          currentTab = menuid;
+          layoutChat();
+        } else {
+          resetChat(t.div);
+          t.div.css("display", "none");
+        }
+      }
+    });
+    currentTab = menuid;
+    setFocused(menuid);
+    applyHeights();
+  }
+
+  function activateTab(menuid, byUser) {
+    var t = tabById(menuid);
+    if (!t) return;
+    if (byUser) userPickedTab = true;
+    showOnly(menuid);
+    if (t.onShow) t.onShow();
+    updateMenu();
+  }
+
+  function tablizeDiv(cfg) {
+    // cfg: div, placeholder, menuid, title, mode, onShow
+    var thediv = cfg.div;
+    if (cfg.placeholder) cfg.placeholder.insertBefore(thediv);
+    if (cfg.mode === "tab") thediv.detach().appendTo(sidebardiv);
+    thediv.hide();
+    thediv.addClass("ystyle_tab");
+
+    var mymenu = $(
+      "<div class='ys_menu title nobr " + cfg.menuid + "'>" +
+        "<div class='nobr menutxt ystyle-flex " + cfg.menuid + "'><span href='javascript:;' id='" + cfg.menuid + "'></span></div>" +
+        "</div>"
+    );
+    mymenu.find("span").text(cfg.title);
+    menu.append(mymenu);
+
+    var entry = {
+      menuid: cfg.menuid,
+      div: thediv,
+      mode: cfg.mode,
+      placeholder: cfg.placeholder,
+      mymenu: mymenu,
+      onShow: cfg.onShow
+    };
+    tabs.push(entry);
+    mymenu.on("click", function () {
+      activateTab(cfg.menuid, true);
+    });
+  }
+
+  function updateMenu() {
+    if (!built || !menu) return;
+    var chat = tabById("chat_menu");
+    if (chat) chat.mymenu.css("display", chatdiv.children().length > 1 ? "" : "none");
+    var list = tabById("list_menu");
+    if (list) list.mymenu.css("display", playlistdiv.find("#items").children().length > 0 ? "" : "none");
+
+    // Never leave the user on a tab that just disappeared.
+    var cur = tabById(currentTab);
+    if (cur && cur.mymenu.css("display") === "none") {
+      activateTab("recommend_menu");
       return;
+    }
+    // Honour the default tab once it becomes available (e.g. playlist loads late).
+    if (!userPickedTab) {
+      var want = tabById(DEFAULT_TAB_IDS[S.default_tab]);
+      if (want && want.menuid !== currentTab && want.mymenu.css("display") !== "none") {
+        activateTab(want.menuid);
+        return;
+      }
+    }
+
+    if (S.menu_btn_style === BUTTON_STYLE_GOOGLE) {
+      var vis = visibleTabs();
+      var txts = menu.find(".menutxt");
+      txts.removeClass("ytSpecButtonShapeNextSegmentedStart ytSpecButtonShapeNextSegmentedEnd").css({
+        "border-top-left-radius": "", "border-bottom-left-radius": "",
+        "border-top-right-radius": "", "border-bottom-right-radius": ""
+      });
+      vis.forEach(function (t, i) {
+        var txt = t.mymenu.find(".menutxt");
+        txt.addClass(i === vis.length - 1 ? "ytSpecButtonShapeNextSegmentedEnd" : "ytSpecButtonShapeNextSegmentedStart");
+        if (i > 0) txt.css({ "border-top-left-radius": "0", "border-bottom-left-radius": "0" });
+      });
+    }
+  }
+
+  // ------------------------------------------------------- build / teardown
+  function scheduleRetry() {
+    if (retryTimer) return;
+    retryTimer = setTimeout(function () {
+      retryTimer = null;
+      tightStyle();
+    }, 1000);
+  }
+
+  function discardBuild() {
+    $("#youtubestyle_menu_bar").remove();
+    $("#comments_holder_old, #meta_holder_old, #playlist_holder_old, #chat_holder_old").remove();
+    tabs = [];
+    built = false;
+    menu = null;
+    currentTab = null;
+  }
+
+  function tightStyle() {
+    if (!isEnabled()) return;
+    if (!isWatchPage()) {
+      releasePage(); // scrolling works normally on non-video pages
+      return;
+    }
+    lockPage();
+
+    if ($("#youtubestyle_menu_bar").length > 0) {
+      if (isBuiltValid()) {
+        applySidebarWidth();
+        applyHeights();
+        return;
+      }
+      discardBuild(); // YouTube replaced our nodes: rebuild instead of using stale refs
     }
 
     initAnchors();
-
-    if (!load_ready() && initCount < 5) {
-      setTimeout(tightStyle, 1000);
-      return;
+    var metaReady = !!(desdiv && metadiv);
+    if (!anchorsReady() || (!metaReady && attempts < 4)) {
+      if (attempts < 10) {
+        attempts++;
+        scheduleRetry();
+        return;
+      }
+      if (!anchorsReady()) return; // give up quietly until the next navigation
     }
-    initCount = 0;
+    attempts = 0;
+    build(metaReady);
+  }
 
-    if (YOUTUBE_VERSION != "0") {
-      sidebardiv.children().each(function () {
-        var that = $(this);
-        that.detach().appendTo(recommendsdiv);
-      });
-      recommendsdiv.appendTo(sidebardiv);
-    }
+  function build(metaReady) {
+    var google = S.menu_btn_style === BUTTON_STYLE_GOOGLE;
 
-    playlistdiv.hide();
+    sidebardiv.children().each(function () {
+      $(this).detach().appendTo(recommendsdiv);
+    });
+    recommendsdiv.appendTo(sidebardiv);
+    if (playlistdiv.length) playlistdiv.hide();
 
-    /*
-   // playlistdiv = playlistdiv.clone();
-   if (playlistholder.hasClass('player-height') && playlistdiv.length == 0)
-   {
-      //   setTimeout(tightStyle, 10000);
-      //   return;
-   }
-   else
-   {
-   }
-
-   playlistholder.removeClass('player-height');
-   playlistholder.css('margin-bottom', '0px');
-    */
-    var menu = $(
-      '<div id="youtubestyle_menu_bar" class="ystyle-menu ystyle-theme-a000 title style-cope yt-simple-endpoint flex"></div>',
-    );
+    menu = $('<div id="youtubestyle_menu_bar" class="ystyle-menu ystyle-theme-a000 title style-cope yt-simple-endpoint ystyle-flex"></div>');
     sidebardiv.prepend(menu);
     $("<br>").insertAfter(menu);
+    tabs = [];
+    built = true;
+    userPickedTab = false;
 
-    updateMenu = function () {
-      // 1. Show/Hide Chat and List Divs
-      if (chatdiv.children().length > 1) {
-        menu.find("#chat_menu").parent().parent().css("display", "");
-      } else {
-        menu.find("#chat_menu").parent().parent().css("display", "none");
-      }
-      
-      if (playlistdiv.find("#items").children().length > 0) {
-        menu.find("#list_menu").parent().parent().css("display", "");
-      } else {
-        menu.find("#list_menu").parent().parent().css("display", "none");
-      }
-
-      // 2. Dynamic Segmented Button Logic
-      if (button_style == BUTTON_STYLE_GOOGLE) {
-        // Fetch only the tabs that are currently visible on the screen
-        var visibleItems = menu.find(".ys_menu").filter(function() {
-            return $(this).css("display") !== "none";
-        }).get();
-
-        // Reset all native classes and border overrides to calculate cleanly
-        menu.find(".menutxt")
-            .removeClass("ytSpecButtonShapeNextSegmentedStart ytSpecButtonShapeNextSegmentedEnd")
-            .css({
-                "border-top-left-radius": "",
-                "border-bottom-left-radius": "",
-                "border-top-right-radius": "",
-                "border-bottom-right-radius": ""
-            });
-
-        if (visibleItems.length > 0) {
-            // Apply your suggested logic: all visible buttons EXCEPT the last get 'SegmentedStart'
-            for (var i = 0; i < visibleItems.length - 1; i++) {
-                var $menutxt = $(visibleItems[i]).find(".menutxt");
-                $menutxt.addClass("ytSpecButtonShapeNextSegmentedStart");
-
-                // Flatten the left side of middle buttons for a seamless connection.
-                // (Because 'SegmentedStart' natively rounds the left corners)
-                if (i > 0) {
-                    $menutxt.css({
-                        "border-top-left-radius": "0",
-                        "border-bottom-left-radius": "0"
-                    });
-                }
-            }
-
-            // The last visible button always gets 'SegmentedEnd'
-            var $lastTxt = $(visibleItems[visibleItems.length - 1]).find(".menutxt");
-            $lastTxt.addClass("ytSpecButtonShapeNextSegmentedEnd");
-            
-            // If it's not the ONLY button, flatten its left side to connect cleanly to the stroke
-            if (visibleItems.length > 1) {
-                 $lastTxt.css({
-                    "border-top-left-radius": "0",
-                    "border-bottom-left-radius": "0"
-                });
-            }
-        }
-      }
-    };
-
-    var showOnly = function (menuid) {
-      // the menuid is target div's id
-      sidebardiv.children().each(function () {
-        var that = $(this);
-        if (!that.hasClass("ystyle_tab")) return;
-        if (this.id == menuid) {
-          if ("hidden" != that.css("overflow-x")) {
-            that.css("overflow-x", "hidden");
-          }
-          that.show();
-        } else {
-          that.hide();
-        }
+    if (metaReady) {
+      tablizeDiv({
+        div: metadiv,
+        placeholder: $("<div id='meta_holder_old'></div>"),
+        menuid: "meta_menu",
+        title: MENU_TITLES.meta,
+        mode: "swap",
+        onShow: autoExpandMeta
       });
-
-      Object.entries(tab_divs).forEach(function ([key, tabdiv]) {
-        let thediv = tabdiv.div;
-        if (thediv[0].id == menuid) {
-
-          // === LAYER FIX: Seamless Visual Projection Layer for Chat ===
-          if (key === "chat_menu") {
-            columnSecondary.css("position", "relative");
-
-            var menuHeight = $("#youtubestyle_menu_bar").outerHeight() || 45;
-
-            // Apply priority overrides to completely neutralize container lines/shadows
-            thediv.each(function() {
-              this.style.setProperty("position", "absolute", "important");
-              
-              // Add 5px offset to push it down from the menu bar
-              this.style.setProperty("top", (menuHeight + 20) + "px", "important");
-              
-              // Shift 5px from the left edge
-              this.style.setProperty("left", "5px", "important");
-              
-              // Reduce width by 10px total to accommodate 5px left margin + 5px right margin
-              this.style.setProperty("width", "calc(100% - 10px)", "important");
-              
-              // Reduce height by 10px total to accommodate 5px top margin + 5px bottom margin
-              this.style.setProperty("height", (sidebarHeight - 10) + "px", "important");
-              
-              this.style.setProperty("z-index", "9999", "important");
-              this.style.setProperty("background", "var(--yt-spec-base-background, var(--yt-spec-general-background, #0f0f0f))", "important");
-              this.style.setProperty("border", "none", "important");
-              this.style.setProperty("box-shadow", "none", "important");
-              this.style.setProperty("outline", "none", "important");
-              this.style.setProperty("margin", "0px", "important"); // Keep at 0px to prevent layout distortion on absolute properties
-              this.style.setProperty("padding", "0px", "important");
-              this.style.setProperty("display", "block", "important");
-              
-              // Match YouTube's native modern sidebar panel rounding
-              this.style.setProperty("border-radius", "12px", "important");
-              this.style.setProperty("overflow", "hidden", "important");
-            });
-
-            thediv.show().removeAttr("hidden").removeAttr("collapsed");
-
-            // Native configuration for structural inner components
-            thediv.find("iframe, #chatframe, ytd-live-chat-frame, #framework-container").each(function() {
-              this.style.setProperty("width", "100%", "important");
-              this.style.setProperty("height", "100%", "important");
-              this.style.setProperty("margin", "0px", "important");
-              this.style.setProperty("padding", "0px", "important");
-              this.style.setProperty("display", "block", "important");
-              
-              // REMOVED: border, box-shadow, outline, and border-radius lines 
-              // are gone here to let YouTube render its own native internal styles safely.
-            });
-          } else {
-            thediv.detach().appendTo(sidebardiv);
-            thediv.show();
-          }
-
-        } else {
-
-          // === LAYER RESET: Revert properties cleanly when leaving Chat tab ===
-          if (key === "chat_menu") {
-            thediv.hide();
-            thediv.each(function() {
-              this.style.setProperty("position", "");
-              this.style.setProperty("top", "");
-              this.style.setProperty("left", "");
-              this.style.setProperty("width", "");
-              this.style.setProperty("height", "");
-              this.style.setProperty("z-index", "");
-              this.style.setProperty("background", "");
-              this.style.setProperty("border", "");
-              this.style.setProperty("box-shadow", "");
-              this.style.setProperty("outline", "");
-              this.style.setProperty("margin", "");
-              this.style.setProperty("padding", "");
-              this.style.setProperty("border-radius", "");
-              this.style.setProperty("overflow", "");
-            });
-          } else {
-            thediv.hide();
-            thediv.detach().insertBefore(tabdiv.placeholder);
-          }
-
-        }
-      });
-      cur_tab = menuid;
-
-      updateMenu();
-    };
-
-    var tablizeDiv = function (thediv, placeholder, menuid, menutitle) {
-      if (placeholder != undefined) {
-        placeholder.insertBefore(thediv);
-      }
-      if (menuid == "meta_menu" || "chat_menu" == menuid || menuid == "list_menu") {
-        tab_divs[menuid] = {
-          div: thediv,
-          placeholder: placeholder,
-          menuid: menuid,
-        };
-      } else {
-        thediv.detach().appendTo(sidebardiv);
-      }
-thediv.hide();
-       thediv.addClass("ystyle_tab");
-       let mymenu = $(
-         `<div  class='ys_menu title nobr ${menuid}'><div class='nobr menutxt flex ${
-           menuid
-         }'><span href='javascript:;' id='${menuid}'>${menutitle}</span></div></div>`,
-       );
-       menu.append(mymenu);
-      var the_menu = menu.find("#" + menuid);
-      /*
-      the_menu.click(function() {
-         if (thediv.length == 0)
-            return;
-         showOnly(thediv.get(0).id);
-         menu.find('.ys_menu').removeClass('focused');
-         the_menu.parent().parent().addClass('focused');
-      });
-      */
-      mymenu.click(function () {
-        if (thediv.length == 0) return;
-        showOnly(thediv.get(0).id);
-        //menu.find('.ys_menu').removeClass('focused');
-        //mymenu.addClass('focused');
-        menu
-          .find(".focused")
-          .removeClass("focused")
-          .find(".menutxt")
-          .removeClass("ytSpecButtonShapeNextFilled")
-          .addClass("ytSpecButtonShapeNextTonal");
-        mymenu
-          .addClass("focused")
-          .find(".menutxt")
-          .removeClass("ytSpecButtonShapeNextTonal")
-          .addClass("ytSpecButtonShapeNextFilled");
-        if (current_style === STYLE_TIGHT) {
-          disableWindowScrollY();
-        }
-      });
-    };
-
-    var tablizeDivOptional = function (
-      thediv_selector,
-      placeholder,
-      menuid,
-      menutitle,
-      storagekey,
-      defaultvalue,
-    ) {
-      var thediv = $(thediv_selector);
-
-      if (thediv.length == 0) {
-        setTimeout(function () {
-          tablizeDivOptional(
-            thediv_selector,
-            placeholder,
-            menuid,
-            menutitle,
-            storagekey,
-            defaultvalue,
-          );
-        }, 1000);
-        return;
-      }
-
-      var enabled = localStorage.getItem(storagekey);
-      if (enabled == null) {
-        localStorage.setItem(storagekey, defaultvalue);
-        enabled = defaultvalue;
-      }
-
-      if (placeholder != undefined) {
-        placeholder.insertBefore(thediv);
-      }
-      var tabDiv_id = menuid + "_div";
-      var tabDiv = $("<div id='" + tabDiv_id + "'><div>");
-      //tabDiv.addClass('ystyle_tab');
-      tabDiv.appendTo(sidebardiv);
-      tabDiv.addClass("ystyle_tab");
-
-      if (enabled == 1 || enabled == "1") {
-        thediv.detach().appendTo(tabDiv);
-        // thediv.addClass('ystyle_tab');
-      }
-      var mymenu = $(`
-          <div  class="ys_menu title nobr ">
-              <div class="menutxt nobr flex">
-                <span href="javascript:;" id="${menuid}">${menutitle} </span>
-              <div  class="close rbutton button" title="Restore ${menutitle}">X</div>
-              <div class="open rotate90 rbutton button" title="Tablize ${menutitle}">&gt;&gt;</div> 
-              <div class="reset hide"></div>
-              </div>
-          </div>
-        `);
-      menu.append(mymenu);
-      var the_menu = menu.find("#" + menuid);
-      var closebtn = the_menu.parent().parent().find(".close");
-      var openbtn = the_menu.parent().parent().find(".open");
-      var resetbtn = the_menu.parent().parent().find(".reset");
-
-      /*
-      the_menu.click(function() {
-         showOnly(tabDiv.get(0).id);
-         menu.find('.ys_menu').removeClass('focused');
-         the_menu.parent().parent().addClass('focused');
-      });
-      */
-      mymenu.click(function () {
-        showOnly(tabDiv.get(0).id);
-        menu
-          .find(".focused")
-          .removeClass("focused")
-          .find(".menutxt")
-          .removeClass("ytSpecButtonShapeNextFilled")
-          .addClass("ytSpecButtonShapeNextTonal");
-        mymenu
-          .addClass("focused")
-          .find(".menutxt")
-          .removeClass("ytSpecButtonShapeNextTonal")
-          .addClass("ytSpecButtonShapeNextFilled");
-      });
-
-      if (!(enabled == 1 || enabled == "1")) {
-        closebtn.hide();
-      } else {
-        openbtn.hide();
-      }
-      closebtn.click(function () {
-        localStorage.setItem(storagekey, 0);
-        enabled = 0;
-        closebtn.hide();
-        openbtn.show();
-        thediv.detach().insertAfter(placeholder);
-      });
-      openbtn.click(function () {
-        localStorage.setItem(storagekey, 1);
-        enabled = 1;
-        closebtn.show();
-        openbtn.hide();
-        //the_menu.click();
-        thediv.detach().appendTo(tabDiv);
-        thediv.show();
-      });
-    };
-
-    // tablizeDiv(metadiv, $("<div id='introduction_holder_old'></div>"), "intro_menu", "Introduction");
-
-    // tablize desc
-    if (enable_tab_desc_menu) {
-      tablizeDivOptional(
-        desdiv,
-        $("<div id='desciption_holder_old'></div>"),
-        "des_menu",
-        "Info",
-        "enable_tab_desc_key",
-        0,
-      );
-    }
-    if (enable_tab_meta_menu) {
-      tablizeDiv(
-        metadiv,
-        $("<div id='meta_holder_old'></div>"),
-        "meta_menu",
-        menu_titles.meta,
-        "enable_tab_meta_key",
-        0,
-      );
-      
-      // 1. Target the outer container wrapper so the click registers anywhere on the button
-      menu.find("div.ys_menu.meta_menu").click(function () {
-        // 2. Use a short timeout to let the tab finish transitioning/rendering
-        setTimeout(function () {
-          // 3. Fallbacks for modern YouTube description expanders across layout variations
-          let myexpand = metadiv.find("#expand, #expand-button, ytd-text-inline-expander[collapsed], #description-inline-expander[collapsed]");
-          
-          if (myexpand.length > 0) {
-            myexpand.css("right", 0);
-            // 4. Trigger native element click rather than jQuery click for framework safety
-            myexpand.each(function() {
-              if (typeof this.click === 'function') {
-                this.click();
-              }
-            });
-          }
-        }, 50);
-      });
-
-      metadiv.append(
-        columnPrimary
-          .find("#below")
-          .find("div#contents.style-scope.ytd-rich-metadata-row-renderer"),
-      );
+      var extra = columnPrimary.find("#below").find("div#contents.style-scope.ytd-rich-metadata-row-renderer");
+      if (extra.length) metadiv.append(extra);
     }
 
-    // tablize comments
-    tablizeDiv(
-      commentsdiv,
-      $(
-        "<div id='comments_holder_old' class='action-panel-content yt-uix-expander yt-uix-expander-collapsed yt-card yt-card-has-padding'>" +
-          "</div>",
-      ),
-      "comments_menu",
-      menu_titles.comments,
-      "enable_tab_commetns_key",
-      1,
-    );
+    tablizeDiv({
+      div: commentsdiv,
+      placeholder: $("<div id='comments_holder_old'></div>"),
+      menuid: "comments_menu",
+      title: MENU_TITLES.comments,
+      mode: "tab",
+      onShow: kickComments
+    });
     commentsdiv.removeClass("ytd-watch");
 
-    // tablize related
-    tablizeDiv(recommendsdiv, undefined, "recommend_menu", menu_titles.related);
+    tablizeDiv({
+      div: recommendsdiv,
+      menuid: "recommend_menu",
+      title: MENU_TITLES.related,
+      mode: "tab"
+    });
 
-    // tablize list_menu
-    //menu.append('<div class=\'ys_menu nobr\'><span href=\'javascript:;\' id=\'list_menu\'>List</span></div>');
-
-    if (enable_tab_chat_menu) {
-      tablizeDiv(
-        chatdiv,
-        $("<div id='chat_holder_old'></div>"),
-        "chat_menu",
-        menu_titles.chat,
-        "enable_tab_chat_key",
-        0,
-      );
-      // Auto-open on tab click
-      menu.find("div.ys_menu.chat_menu").click(function () {
-        if (typeof window.autoExpandChatElement === 'function') window.autoExpandChatElement();
+    if (chatdiv.length > 0) {
+      tablizeDiv({
+        div: chatdiv,
+        placeholder: $("<div id='chat_holder_old'></div>"),
+        menuid: "chat_menu",
+        title: MENU_TITLES.chat,
+        mode: "overlay",
+        onShow: autoExpandChat
       });
     }
 
-      // Robust helper to automatically force YouTube's native Live Chat open
-      window.autoExpandChatElement = function() {
-        setTimeout(function () {
-          let liveChatFrame = $("ytd-live-chat-frame, #chat-container");
-          if (liveChatFrame.length > 0) {
-            // 1. Check if the outer frame is collapsed
-            let isCollapsed = liveChatFrame.attr("collapsed") !== undefined || liveChatFrame.hasClass("collapsed");
-            
-            // 2. Check if the inner chat iframe is actually visible on screen
-            let chatIframe = liveChatFrame.find("iframe#chatframe, iframe");
-            let isIframeVisible = false;
-            if (chatIframe.length > 0) {
-                let display = chatIframe.css("display");
-                let visibility = chatIframe.css("visibility");
-                let hiddenAttr = chatIframe.attr("hidden");
-                if (display !== "none" && visibility !== "hidden" && hiddenAttr === undefined) {
-                    if (chatIframe.width() > 50 && chatIframe.height() > 50) {
-                        isIframeVisible = true;
-                    }
-                }
-            }
-
-            // 3. Check the toggle button's state and text
-            let toggleBtn = liveChatFrame.find("#show-hide-button button, #show-hide-button ytd-toggle-button-renderer button").first();
-            let isBtnExpanded = false;
-            if (toggleBtn.length > 0) {
-                let aria = toggleBtn.attr("aria-expanded");
-                if (aria === "true") {
-                    isBtnExpanded = true;
-                } else {
-                    // Fallback: Check if the button text implies it's already open (e.g., "Hide chat")
-                    let txt = (toggleBtn.text() || "").toLowerCase();
-                    if (txt.includes("hide") || txt.includes("ocultar") || txt.includes("masquer") || txt.includes("ausblenden") || txt.includes("nascondi")) {
-                        isBtnExpanded = true;
-                    }
-                }
-            }
-
-            // === CORE FIX: If the chat is clearly already open, DO NOTHING ===
-            // This prevents the bug where clicking an already-open chat toggles it closed.
-            if (!isCollapsed && (isIframeVisible || isBtnExpanded)) {
-                return; 
-            }
-
-            // 4. If we reach here, the chat is closed. Force it open.
-            if (isCollapsed) {
-              liveChatFrame.removeAttr("collapsed").removeClass("collapsed");
-            }
-            
-            if (toggleBtn.length > 0 && !isBtnExpanded) {
-                if (typeof toggleBtn[0].click === 'function') {
-                    toggleBtn[0].click();
-                }
-            } else if (!isBtnExpanded) {
-                // Fallback for older/different layout structures
-                let showChatBtn = liveChatFrame.find("#show-hide-button ytd-toggle-button-renderer, button:contains('Show chat')");
-                if (showChatBtn.length > 0) {
-                  showChatBtn.each(function() {
-                    if (this.getAttribute("aria-expanded") !== "true") {
-                      if (typeof this.click === 'function') {
-                        this.click();
-                      }
-                    }
-                  });
-                }
-            }
-          }
-        }, 500); // 500ms allows the frame and video stream to fully switch over
-      };
-
-    if (playlistdiv.length == 1) {
-      //playlistdiv.detach().appendTo(sidebardiv);
-      //playlistdiv.hide();
-      //playlistdiv.css('min-width', '0px');
-      //playlistdiv.find('#watch-appbar-playlist').css('left', '10px');
-
-      tablizeDiv(
-        playlistdiv,
-        $("<div id='playlist_holder_old'></div>"),
-        "list_menu",
-        "List",
-        "enable_tab_list_key",
-        0,
-      );
-      
-// --- AUTO-OPEN PLAYLIST ON TAB BUTTON CLICK ---
-      $("#youtubestyle_menu_bar").find("div.ys_menu.list_menu").click(function () {
-          autoExpandPlaylistElement();
+    if (playlistdiv.length === 1) {
+      tablizeDiv({
+        div: playlistdiv,
+        placeholder: $("<div id='playlist_holder_old'></div>"),
+        menuid: "list_menu",
+        title: MENU_TITLES.list,
+        mode: "swap",
+        onShow: autoExpandPlaylist
       });
     }
 
-        // Define a robust element query helper that grabs the raw DOM node directly
-    window.autoExpandPlaylistElement = function() {
-      setTimeout(function () {
-        // Query the live DOM dynamically rather than relying on cached selectors
-        let livePlaylist = $("#columns #playlist, ytd-playlist-panel-renderer");
-        if (livePlaylist.length > 0) {
-          // Remove collapsed attributes enforced by YouTube layout structures
-          if (livePlaylist.attr("collapsed") !== undefined || livePlaylist.hasClass("collapsed")) {
-            livePlaylist.removeAttr("collapsed").removeClass("collapsed");
-          }
-          
-          // Locate internal collapse toggles or expand chevron buttons inside the wrapper
-          let expandBtn = livePlaylist.find("#playlist-action-menu ytd-toggle-button-renderer, button[aria-expanded='false'], #expand-button");
-          if (expandBtn.length > 0) {
-            expandBtn.each(function() {
-              if (typeof this.click === 'function') {
-                this.click();
-              }
-            });
-          }
-        }
-      }, 350); // Small interval allows the framework to update elements safely
-    };
-
-    //menu.append('<div>&nbsp;</div>');
-    menu.find("#comments_menu").click(function () {
-      let cms = commentsdiv.find("#comment").length;
-      if (cms == 0) {
-        window.scrollTo(
-          0,
-          document.body.scrollHeight || document.documentElement.scrollHeight,
-        );
-        setTimeout(function () {
-          window.scrollTo(0, 0);
-        }, 10);
-      }
-    });
-
-    recommendsdiv.addClass("ystyle_tab");
-    playlistdiv.addClass("ystyle_tab");
-
-    var sidebarHeight = window.innerHeight - 80;
-    if (mastheader.length > 0) {
-      let pad = columnSecondary.innerHeight() - columnSecondary.height();
-      sidebarHeight = window.innerHeight - mastheader.height() - 140 - pad;
-    }
-     // === STABLE SIDEBAR WIDTH: capture once, keep it fixed ===
-    if (columnSecondary && columnSecondary.length > 0) {
-      if (!window.ystyleSidebarWidth) {
-        window.ystyleSidebarWidth = Math.round(columnSecondary[0].getBoundingClientRect().width);
-      }
-      columnSecondary.css("width", window.ystyleSidebarWidth + "px");
-      columnSecondary.css("min-width", window.ystyleSidebarWidth + "px");
-      columnSecondary.css("max-width", window.ystyleSidebarWidth + "px");
-    }
-if (button_style == BUTTON_STYLE_GOOGLE) {
-       menu
-         .find(".menutxt")
-         .removeClass("flex")
-         .addClass(
-           "ytSpecButtonShapeNextHost ytSpecButtonShapeNextTonal ytSpecButtonShapeNextMono ytSpecButtonShapeNextSizeM",
-         );
-       
-       // Apply segmented button classes: first button gets SegmentedStart, last gets SegmentedEnd
-       var menuItems = menu.find(".ys_menu").get();
-       if (menuItems.length > 0) {
-         $(menuItems[0]).find(".menutxt").addClass("ytSpecButtonShapeNextSegmentedStart");
-         $(menuItems[menuItems.length - 1]).find(".menutxt").addClass("ytSpecButtonShapeNextSegmentedEnd");
-         
-         // Middle buttons get no border radius (seamless connection)
-         for (var i = 1; i < menuItems.length - 1; i++) {
-           $(menuItems[i]).find(".menutxt").addClass("middle-button");
-         }
-       }
-     } else {
-       menu.find(".ys_menu").addClass("btnstyle_a");
-     }
-    /*
-            sidebardiv.css('height', sidebarHeight);
-            sidebardiv.css('overflow-y', 'scroll');
-            sidebardiv.scroll(function(){
-                            window.scrollBy(0,1);
-                            window.scrollBy(0,-1);
-            });
-    */
-
-    playlistdiv.css("--ytd-watch-flexy-panel-max-height", sidebarHeight);
-    sidebardiv.children().each(function (index) {
-      if (index == 0) return;
-      var I = $(this);
-      I.css("height", sidebarHeight);
-      I.css("overflow-y", "auto");
-    });
-    Object.entries(tab_divs).forEach(function ([key, tabdiv]) {
-      // tab_divs[menuid] = { 'div':thediv, "placeholder":placeholder, 'menuid':menuid} // this menuid is not that menuid
-      var I = tabdiv.div;
-      I.css("height", sidebarHeight);
-      I.css("overflow-y", "auto");
-    });
-
-    // Recalculate sidebar height on window resize so the panel stays correctly sized
-    $(window).off("resize.ystyle").on("resize.ystyle", function () {
-      if (current_style !== STYLE_TIGHT) return;
-      
-      disableWindowScrollY();
-
-      var newHeight = window.innerHeight - 80;
-      if (mastheader && mastheader.length > 0) {
-        var pad = columnSecondary.innerHeight() - columnSecondary.height();
-        newHeight = window.innerHeight - mastheader.height() - 140 - pad;
-      }
-      // Update sidebar children heights
-      sidebardiv.children().each(function (index) {
-        if (index === 0) return;
-        $(this).css("height", newHeight);
-      });
-      Object.entries(tab_divs).forEach(function ([key, tabdiv]) {
-        tabdiv.div.css("height", newHeight);
-      });
-      playlistdiv.css("--ytd-watch-flexy-panel-max-height", newHeight);
-    });
-
-    $(document).off("fullscreenchange.ystyle webkitfullscreenchange.ystyle mozfullscreenchange.ystyle MSFullscreenChange.ystyle")
-               .on("fullscreenchange.ystyle webkitfullscreenchange.ystyle mozfullscreenchange.ystyle MSFullscreenChange.ystyle", function () {
-                   if (current_style === STYLE_TIGHT) {
-                    // Delay slightly to ensure this runs AFTER YouTube's internal DOM updates
-                    setTimeout(function () {
-                      disableWindowScrollY();
-                      // === FIX: restore stable sidebar width + panel heights after fullscreen ===
-                      if (window.ystyleSidebarWidth && columnSecondary && columnSecondary.length > 0) {
-                        columnSecondary.css("width", window.ystyleSidebarWidth + "px");
-                        columnSecondary.css("min-width", window.ystyleSidebarWidth + "px");
-                        columnSecondary.css("max-width", window.ystyleSidebarWidth + "px");
-                      }
-                      $(window).trigger("resize.ystyle");
-                    }, 250);
-                }
-               });
-
-    $("video.video-stream.html5-main-video").each(function () {
-      $(this).one("play", function () {
-        var menu = $("#comments_menu");
-        if (menu.length == 0) {
-          if (current_style == STYLE_TIGHT) {
-            tightStyle();
-          }
-        }
-      });
-    });
-
-    current_style = STYLE_TIGHT;
-    if (cur_tab == null) {
-      $("#recommend_menu").click();
-    }
-    if (cur_tab == "watch-discussion" || cur_tab == DEFAULT_TAB_COMMENTS) {
-      $("#comments_menu").click();
-    } else if (
-      cur_tab == "watch7-sidebar-content" ||
-      cur_tab == DEFAULT_TAB_RELATED
-    ) {
-      $("#recommend_menu").click();
-    } else if (cur_tab == "action-panel-details") {
-      $("#des_menu").click();
-    } else if (cur_tab == "player-playlist" || cur_tab == DEFAULT_TAB_LIST) {
-      $("#list_menu").click();
-    } else if (cur_tab == DEFAULT_TAB_META) {
-      $("#meta_menu").click();
+    if (google) {
+      menu.find(".menutxt")
+        .removeClass("ystyle-flex")
+        .addClass("ytSpecButtonShapeNextHost ytSpecButtonShapeNextTonal ytSpecButtonShapeNextMono ytSpecButtonShapeNextSizeM");
+    } else {
+      menu.find(".ys_menu").addClass("btnstyle_a");
     }
 
-    function createSettingsUI() {
-      if (true) {
-        var defaulttabDom = $(`
-	    <div id='ystyle_defaulttab' class="setting_item style-scope yt-simple-endpoint ">
-	    <div>Default tab of the right side bar</div>
-	    <input type='radio' class='ystyle_default_tab' name='ystyle_default_tab' id='ystyle_default_tab_meta' value='0'> <label for='ystyle_default_tab_meta'>Info</label>
-	    <br>
-	    <input type='radio' class='ystyle_default_tab' name='ystyle_default_tab' id='ystyle_default_tab_comments' value='1'> <label for='ystyle_default_tab_comments'>Comments</label>
-	    <br>
-	    <input type='radio' class='ystyle_default_tab' name='ystyle_default_tab' id='ystle_default_tab_related' value='2' checked> <label for='ystle_default_tab_related'>Related</label>
-	    <br>
-	    <input type='radio' class='ystyle_default_tab' name='ystyle_default_tab' id='ystle_default_tab_list' value='3'> <label for='ystle_default_tab_list'>List</label>
-	    </div>
-	    `);
-        settingsDom.append(defaulttabDom);
-        defaulttabDom.find("input.ystyle_default_tab").change(function () {
-          let value = this.value;
-          localStorage.setItem("default_tab", value);
-        });
-        default_tab = localStorage.getItem("default_tab");
-        if (default_tab == "0") {
-          defaulttabDom.find("input#ystyle_default_tab_comments").click();
-        } else if (default_tab == "1") {
-        } else if (default_tab == "2") {
-          defaulttabDom.find("input#ystyle_default_tab_list").click();
-        } else if (default_tab == "3") {
-          defaulttabDom.find("input#ystyle_default_tab_meta").click();
-        }
-      }
+    applySidebarWidth();
+    sidebarHeight = computeSidebarHeight();
 
-      if (true) {
-        var btnStyleDom = $(`
-	    <div id='ystyle_btn_style' class="setting_item style-scope yt-simple-endpoint ">
-	    <div>Button Style(refresh this page to take effect when changing style)</div>
-	    <input type='radio' class='ystyle_btn_style' name='ystyle_btn_style' id='ystyle_btn_style_google' value='0' checked> <label for='ystyle_btn_style_google'>google</label>
-	    <br>
-	    <input type='radio' class='ystyle_btn_style' name='ystyle_btn_style' id='ystyle_btn_style_you' value='1'> <label for='ystyle_btn_style_you'>simple</label>
-	    </div>
-	    `);
-        settingsDom.append(btnStyleDom);
-        btnStyleDom.find("input.ystyle_btn_style").change(function () {
-          let value = this.value;
-          localStorage.setItem("menu_btn_style", value);
-        });
-        let btn_style = localStorage.getItem("menu_btn_style");
-        if (btn_style == "0") {
-          btnStyleDom.find("input#ystyle_btn_style_google").click();
-        } else if (btn_style == "1") {
-          btnStyleDom.find("input#ystyle_btn_style_you").click();
-        }
-      }
-
-      if (true) {
-        var ystyleThemeDom = $(`
-            <div id='ystyle_theme' class="setting_item ">
-            <div class="style-scope yt-simple-endpoint ">
-            <div>Theme(under developing ....)</div>
-            <input type='radio' class='ystyle_side_theme' name='ystyle_side_theme' id='ystle_side_theme_default' value=0 checked> <label for='ystle_side_theme_default'>Default</label>
-            <br>
-            <input type='radio' class='ystyle_side_theme' name='ystyle_side_theme' id='ystle_side_theme_spring' value='spring' disabled> <label for='ystle_side_theme_spring'>spring</label>
-            <br>
-            <input type='radio' class='ystyle_side_theme' name='ystyle_side_theme' id='ystle_side_theme_summer' value='summer' disabled> <label for='ystle_side_theme_summber'>summer</label>
-            <br>
-            </div>
-            </div>
-            `);
-        settingsDom.append(ystyleThemeDom);
-        ystyleThemeDom.find("input.ystyle_side_theme").change(function () {
-          let value = this.value;
-          if (value == 0) {
-          } else if (value === "spring") {
-          }
-        });
-      }
+    // initial tab: stored default, falling back to Related when unavailable
+    var wantId = DEFAULT_TAB_IDS[S.default_tab];
+    updateMenu(); // may already have activated the default tab
+    if (!currentTab) {
+      var want = tabById(wantId);
+      if (!want || want.mymenu.css("display") === "none") wantId = "recommend_menu";
+      activateTab(wantId);
     }
+
+    // playlist / chat contents often arrive a moment later
+    setTimeout(updateMenu, 1500);
+    setTimeout(updateMenu, 4000);
   }
-
-  // <video class="video-stream html5-main-video" style="width: 640px; height:
-  // 360px; left: 0px; top: 0px; transform: none;"
-  // src="blob:https%3A//www.youtube.com/a0841780-dd65-4825-bccf-46a921db42cc"></video>
 
   function recover() {
-      enableWindowScrollY();
-      $("body").removeClass("ystyle-active ystyle-tall-video");
-      
-      // === FIX 1: Stop the 1-second aspect ratio polling timer ===
-      if (window.ystyleAspectInterval) {
-          clearInterval(window.ystyleAspectInterval);
-          window.ystyleAspectInterval = null;
-      }
-      
-      // === FIX 2: Clear inline styles applied by v3 ===
-      // (Checks both global and local scope just to be safe)
-      if (typeof window.ystyleClearSize === 'function') {
-          window.ystyleClearSize(); 
-      } else if (typeof ystyleClearSize === 'function') {
-          ystyleClearSize();
-      }
-      
-      // Force YouTube to redraw player natively
-      window.dispatchEvent(new Event('resize')); 
-      
-      // === FIX 3: Remove ALL extension event listeners ===
-      $(window).off("resize.ystyle resize.ystyleAspect");
-      $(document).off("fullscreenchange.ystyle webkitfullscreenchange.ystyle mozfullscreenchange.ystyle MSFullscreenChange.ystyle");
-
-      // Restore YouTube's native responsive display on #secondary
-      if (columnSecondary && columnSecondary.length > 0) {
-        columnSecondary.css("display", "");
-        columnSecondary.css("width", "");
-        columnSecondary.css("min-width", "");
-        columnSecondary.css("max-width", "");
-      }
-      window.ystyleSidebarWidth = null;
-      
-      $("#footer-container").css("display", "");
-      var menu = $("#youtubestyle_menu_bar");
-      var playlist_undersidebar = sidebardiv.find("#player-playlist");
-
-      if (menu.length == 0) {
-        return;
-      }
-
-      menu.remove();
-      current_style = STYLE_ORIG;
-
-      if (true) {
-        $("#comments_holder_old").replaceWith(commentsdiv);
-        commentsdiv.addClass("ytd-watch");
-        commentsdiv.css("height", "");
-        commentsdiv.css("overflow-y", "");
-        commentsdiv.show();
-      }
-
-      var des_holder = $("#desciption_holder_old");
-      if (des_holder.length > 0) {
-        $("#desciption_holder_old").replaceWith(desdiv);
-        desdiv.show();
-      }
-
-      var meta_holder = $("#meta_holder_old");
-      if (meta_holder.length > 0) {
-        $("#meta_holder_old").replaceWith(metadiv);
-        metadiv.show();
-      }
-
-      if (playlistdiv.length == 1) {
-        $("#playlist_holder_old").replaceWith(playlistdiv);
-        playlistdiv.css("--ytd-watch-flexy-panel-max-height", "");
-        playlistdiv.show();
-      }
-
-      if (true) {
-        sidebardiv.children().each(function () {
-          var that = $(this);
-          that.detach();
-        });
-        recommendsdiv.children().each(function () {
-          var that = $(this);
-          that.detach().appendTo(sidebardiv);
-        });
-      }
-      sidebardiv.css("height", "100%");
-      sidebardiv.css("overflow-y", "");
-  }
-
-  function getVideoId() {
-    var query = location.search
-      .slice(1)
-      .split("&")
-      .map((p) => p.split("="))
-      .reduce((obj, pair) => {
-        const [key, value] = pair.map(decodeURIComponent);
-        return { ...obj, [key]: value };
-      }, {});
-    var vid;
-    if (query.hasOwnProperty("v")) {
-      vid = query.v;
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
     }
-
-    return vid;
-  }
-  var html5video = movie_player.find("video")[0];
-
-  var looper = { startPos: 0, ednPos: -1 };
-  var autoReplayListener = {
-    status: 0,
-    onend: function () {
-      var vp = this;
-      vp.currentTime = 0;
-      vp.pause();
-      vp.play();
-    },
-    onpause: function () {
-      var vp = this;
-      var ct = vp.currentTime;
-      var tt = vp.duration;
-      if (tt <= ct + 0.01) {
-        vp.currentTime = 0;
-        vp.pause();
-        vp.play();
-      }
-    },
-    onplay: function () {
-      var vp = this;
-      vp.loop = true;
-    },
-    start: function () {
-      html5video.loop = true;
-      html5video.addEventListener("ended", this.onend, false);
-      html5video.addEventListener("pause", this.onpause);
-      html5video.addEventListener("play", this.onplay);
-      this.status = 1;
-    },
-    stop: function () {
-      html5video.loop = false;
-      html5video.removeEventListener("ended", this.onend, false);
-      html5video.removeEventListener("pause", this.onpause, false);
-      html5video.removeEventListener("play", this.onplay, false);
-      this.status = 0;
-    },
-    toggle: function () {
-      if (this.status === 0) {
-        this.start();
-      } else {
-        this.stop();
-      }
-    },
-  };
-
-  var autoReplayWorker = {
-    status: 0,
-    autoReplyTimer: null,
-    start: function () {
-      // html5video.loop = true;
-      //var movie_player    = $('#movie_player');
-      this.autoReplyTimer = setInterval(function () {
-        var ct = html5video.currentTime;
-        var tt = html5video.duration;
-        if (
-          tt.toFixed() <= ct + 0.5 ||
-          html5video.ended === true ||
-          (looper.endPos > 0 && ct > looper.endPos) ||
-          (looper.startPos > 0 && ct < looper.startPos)
-        ) {
-          html5video.currentTime = looper.startPos;
-          html5video.pause();
-          html5video.play();
-        }
-      }, 500);
-      this.status = 1;
-    },
-    stop: function () {
-      // html5video.loop = false;
-      if (this.autoReplyTimer != null) {
-        clearInterval(this.autoReplyTimer);
-      }
-      this.status = 0;
-    },
-    toggle: function () {
-      if (this.status === 0) {
-        this.start();
-      } else {
-        this.stop();
-      }
-    },
-  };
-
-  function removeLoopChooser() {
-    $("#loop_left").remove();
-    $("#loop_right").remove();
-  }
-
-  function reAddLoopChooser() {
-    removeLoopChooser();
-    addLoopChooser();
-  }
-
-  function addLoopChooser() {
-    looper.startPos = 0;
-    looper.endPos = -1;
-    var chooserLeft = $("#loop_left");
-    var chooserRight = $("#loop_right");
-    var progressbar = null; // movie_player.find('.ytp-progress-bar')[0];
-    var progressbarContainer = null;
-    var fullScreenBtn = null;
-
-    progressbar = movie_player.find(".ytp-progress-bar")[0];
-    progressbarContainer = movie_player.find(".ytp-progress-bar-container");
-    fullScreenBtn = movie_player.find(".ytp-fullscreen-button");
-
-    var chooser = null;
-
-    chooser = $(
-      '<div id="loop_left" class="" style="display:none"></div>' +
-        '<div id="loop_right" class="" style="display:none"></div>',
-    );
-
-    progressbarContainer.append(chooser);
-    chooserLeft = progressbarContainer.find("#loop_left"); // $(chooser[0]); // chooser.find('#loop_left');
-    chooserRight = progressbarContainer.find("#loop_right"); // $(chooser[1]); // chooser.find('#loop_right');
-    chooserstyle = "b";
-    chooserLeft.addClass("loop_left_" + chooserstyle);
-    chooserRight.addClass("loop_right_" + chooserstyle);
-    if (progressbar != undefined && "clientWidth" in progressbar) {
-      chooserLeft.css("left", "0px");
-      chooserRight.css("left", $(progressbar).width() + "px");
-      lastProgressbarWidth = $(progressbar).width();
+    attempts = 0;
+    releasePage();
+    if (columnSecondary.length) {
+      columnSecondary.css({ width: "", "min-width": "", "max-width": "", position: "" });
     }
+    sidebarWidth = null;
 
-    function addListeners() {
-      if (chooserLeft.length > 0) {
-        chooserLeft[0].addEventListener("mousedown", mouseDown, false);
-      }
-      if (chooserRight.length > 0) {
-        chooserRight[0].addEventListener("mousedown", mouseDown, false);
-      }
-      window.addEventListener("mouseup", mouseUp, false);
-    }
-    addListeners();
-
-    function relocatechooser() {
-      setTimeout(function () {
-        // relayout chooser
-        var dur = html5video.duration;
-        var totalW = progressbar.clientWidth;
-        var newxL = (looper.startPos * totalW) / dur;
-        var newxR =
-          looper.endPos > 0 ? (looper.endPos * totalW) / dur - 8 : totalW - 8;
-        chooserLeft.css("left", newxL + "px");
-        chooserRight.css("left", newxR + "px");
-      }, 500);
-    }
-    fullScreenBtn.click(relocatechooser);
-    movie_player.find(".ytp-size-button").click(relocatechooser);
-
-    var pX;
-    var target;
-    var leftX, rightX;
-    var offsetX;
-
-    function mouseUp(e) {
-      window.removeEventListener("mousemove", divMove, true);
-      var new_event = new MouseEvent("mouseout", e);
-      if (progressbar) progressbar.dispatchEvent(new_event);
-      event.stopPropagation();
-    }
-
-    function mouseDown(e) {
-      window.addEventListener("mousemove", divMove, true);
-      target = e.target;
-      pX = e.clientX;
-      leftX = parseFloat(chooserLeft.css("left"));
-      rightX = parseFloat(chooserRight.css("left"));
-      offsetX = e.pageX - $(target).offset().left;
-      event.stopPropagation();
-    }
-
-    function postoTime(pos) {
-      var totalwidth = progressbar.clientWidth;
-      var totalduration = html5video.duration;
-      var curTime = (pos * totalduration) / totalwidth;
-      return curTime;
-    }
-
-    function divMove(e) {
-      if (e.button == 3) {
-        return;
-      }
-      if (e.target == progressbar) {
-        return;
-      }
-      var div = target;
-      var curX = parseFloat(div.style.left);
-      if (isNaN(curX)) {
-        curX = 0.0;
-      }
-      var eattr = {
-        screenX: e.screenX,
-        screenY: e.screenY,
-        clientX: e.clientX - offsetX,
-        clientY: e.clientY,
-        ctrlKey: false,
-        shiftKey: false,
-        altKey: false,
-        metaKey: false,
-        button: 3,
-        buttonid: 3,
-        buttons: 0,
-      };
-      var new_event = new MouseEvent("mousemove", eattr);
-      if (progressbar) progressbar.dispatchEvent(new_event);
-      var new_over = new MouseEvent("mouseover", eattr);
-      if (progressbar) progressbar.dispatchEvent(new_over);
-      // div.style.left = (e.clientX ) + 'px';
-      var nextX = curX + e.clientX - pX;
-      // right must > left
-
-      if (div == chooserLeft[0]) {
-        if (nextX > rightX - 5 || nextX < 0) {
-          return;
-        }
-        looper.startPos = postoTime(nextX);
-      } else {
-        if (nextX < leftX + 5 || nextX > progressbar.clientWidth) {
-          return;
-        }
-        // update looper.endPos
-        looper.endPos = postoTime(nextX);
-      }
-      div.style.left = nextX + "px";
-      pX = e.clientX;
-    }
-  }
-
-  function addLoopButton() {
-    //var ret = addLoopChooser();
-    //if (ret === false)
-    //{
-    //	setTimeout(addLoopButton, 1000);
-    var playcontroldiv = movie_player.find(".ytp-left-controls");
-    if (playcontroldiv.length == 0) {
-      playcontroldiv = movie_player.find(".ytp-chrome-controls");
-    }
-
-    if (playcontroldiv.length == 0) {
+    if (!built || $("#youtubestyle_menu_bar").length === 0) {
+      discardBuild();
       return;
     }
 
-    var refBtn = movie_player.find(".ytp-play-button");
-    var refSvg = refBtn.find("svg:first");
-    
-    // Get explicit dimensions or fallback to standard YouTube button sizes
-    var btnW = refBtn.width() || 46;
-    var btnH = refBtn.height() || 36;
-    var svgW = refSvg.attr("width") || "36";
-    var svgH = refSvg.attr("height") || "36";
+    var chat = tabById("chat_menu");
+    if (chat) {
+      resetChat(chat.div);
+      chat.div.css("display", "");
+      chat.div.removeClass("ystyle_tab");
+    }
+    $("#chat_holder_old").remove();
 
-    //movie_player = $('#movie_player');
+    $("#comments_holder_old").replaceWith(commentsdiv);
+    commentsdiv.addClass("ytd-watch").removeClass("ystyle_tab")
+      .css({ display: "", height: "", "overflow-y": "", "overflow-x": "" });
 
-    html5video = movie_player.find("video")[0];
-    if (playcontroldiv.find("#autoloopone").length != 0) {
-      return;
+    var meta = tabById("meta_menu");
+    if (meta) {
+      $("#meta_holder_old").replaceWith(meta.div);
+      meta.div.removeClass("ystyle_tab").css({ display: "", height: "", "overflow-y": "", "overflow-x": "" });
+    }
+    var list = tabById("list_menu");
+    if (list) {
+      $("#playlist_holder_old").replaceWith(list.div);
+      list.div.removeClass("ystyle_tab").css({
+        display: "", height: "", "overflow-y": "", "overflow-x": "", "--ytd-watch-flexy-panel-max-height": ""
+      });
     }
 
-    var svgOnHtml = '<svg id="svg_loop_on" width="100%" height="100%" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">' +
-        " <defs>" +
-        '  <path id="ytpaloop-10" d="M26.466,21.04 L30.966,16 L27.8,16 C26.873,11.435 22.841,8 18.001,8 C12.474,8 8,12.477 8,18 C8,23.523 12.474,28 18.001,28 C21.181,28 24.009,26.511 25.841,24.197 L24.005,22.361 C22.652,24.217 20.471,25.427 18.001,25.427 C13.899,25.427 10.569,22.101 10.569,18 C10.569,13.898 13.899,10.572 18.001,10.572 C21.407,10.572 24.268,12.871 25.142,16 L21.966,16 L26.466,21.04">' +
-        " <animate></animate></path></defs>" +
-        " <g>" +
-        "  <title>Layer 1</title>" +
-        '  <use xlink:href="#ytpaloop-10" class="ytp-svg-shadow" id="svg_2"/>' +
-        '  <use xlink:href="#ytpaloop-10" class="ytp-svg-fill" id="svg_3"/>' +
-        '  <text transform="rotate(-90.0,17.499988555908192,18.16667175292969)" font-style="italic" font-weight="bold" xml:space="preserve" text-anchor="middle" font-family="serif" font-size="14" id="svg_4" y="22.63334" x="17.79999" stroke-width="0" class="ytp-svg-fill hidden">8</text>' +
-        " </g>" +
-        " </svg>";
+    // put YouTube's own related items back
+    var kids = recommendsdiv.children().detach();
+    sidebardiv.children().detach();
+    sidebardiv.append(kids);
+    sidebardiv.css({ height: "", "overflow-y": "" });
 
-    // stroke="#ffffff"
-    var svgOffHtml = '<svg id="svg_loop_off" width="100%" height="100%" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">' +
-        " <defs>" +
-        '  <path id="ytpaloop-10" d="M26.466,21.04 L30.966,16 L27.8,16 C26.873,11.435 22.841,8 18.001,8 C12.474,8 8,12.477 8,18 C8,23.523 12.474,28 18.001,28 C21.181,28 24.009,26.511 25.841,24.197 L24.005,22.361 C22.652,24.217 20.471,25.427 18.001,25.427 C13.899,25.427 10.569,22.101 10.569,18 C10.569,13.898 13.899,10.572 18.001,10.572 C21.407,10.572 24.268,12.871 25.142,16 L21.966,16 L26.466,21.04" fill="#cccccc" fill-opacity="0.5"> ' +
-        " <animate></animate></path></defs>" +
-        " <g>" +
-        "  <title>Layer 1</title>" +
-        '  <use xlink:href="#ytpaloop-10" class="ytp-svg-shadow" id="svg_2"/>' +
-        '  <use xlink:href="#ytpaloop-10" class="ytp-svg-fill" id="svg_3"/>' +
-        '  <text font-style="italic" font-weight="bold" xml:space="preserve" text-anchor="middle" font-family="serif" font-size="14" id="svg_4" y="22.63334" x="17.79999" stroke-width="0" class="ytp-svg-fill hidden" >0</text>' +
-        " </g>" +
-        " </svg>";
-
-    /*
-        ' <g> ' +
-        '  <title>Layer 2</title>' +
-        '  <rect transform="rotate(31.328693389892578 17.499988555908192,18.16667175292969) " id="svg_1" height="2.81155" width="28.10591" y="16.7609" x="3.44703" stroke-linecap="null" stroke-linejoin="null" stroke-width="0" fill="#ff0000"/>' +
-        ' </g>' +
-        */
-    var autoloopBtn = $(
-      '<button class="ytp-button" id="autoloopone"> </button>',
-    );
-    
-    // Ensure button has physical dimensions to be clickable
-    autoloopBtn.css({
-        "width": btnW + "px",
-        "height": btnH + "px",
-        "vertical-align": refBtn.css("vertical-align") || "top",
-        "margin-right": "10px"
-    });
-
-    autoloopBtn.click(function () {
-      if ($("#loop_left").length == 0) {
-        var ret = addLoopChooser();
-      }
-
-      var l = autoReplayWorker;
-      var l2 = autoReplayListener;
-      l.toggle();
-      l2.toggle();
-      let thisbtn = $(this);
-      thisbtn.find("svg").remove();
-      if (l.status === 0) {
-        thisbtn.append(svgOffHtml);
-        thisbtn[0].title = "Loop is Off";
-        $("#loop_left").css("display", "none");
-        $("#loop_right").css("display", "none");
-      } else {
-        if (movie_player.find("#loop_left").length == 0) {
-          addLoopChooser();
-        }
-        thisbtn.append(svgOnHtml);
-        thisbtn[0].title = "Loop is On";
-        $("#loop_left").css("display", "");
-        $("#loop_right").css("display", "");
-      }
-    });
-
-    autoloopBtn.append(svgOffHtml);
-    autoloopBtn.prependTo(playcontroldiv);
+    discardBuild();
   }
 
-  function getCurrentStyle() {
-    if (current_style == null) {
-      current_style = localStorage.getItem("style");
-    }
-    return current_style;
+  // ------------------------------------------------------- tall-video sizing
+  var aspectTimer = null;
+  var aspectResizeTimer = null;
+  var lastTall = null;
+  var SIZE_PROPS = ["width", "height", "max-width", "max-height", "margin-left", "margin-right", "object-fit"];
+  var SIZE_LAYERS = [
+    "#player-container-outer", "#player-container-inner", "#player-container", "#player-theater-container",
+    "ytd-player", "ytd-player #container", "#movie_player"
+  ];
+
+  function getVideo() {
+    return $("#movie_player video.html5-main-video")[0] || $("#movie_player video")[0] || null;
   }
 
-  function setCurrentStyle(_style) {
-    localStorage.setItem("style", _style);
-    current_style = _style;
-  }
- // === ASPECT RATIO DETECTION v4 (Safe for Window Resize) ===
-  if (window.ystyleAspectInterval) clearInterval(window.ystyleAspectInterval);
-  window.ystyleLastTall = null;
-
-  function ystyleEnforceSize(ratio) {
-    var maxH = Math.floor(window.innerHeight * 0.75); // 75% of screen height
+  function enforcePlayerSize(ratio) {
+    var maxH = Math.floor(window.innerHeight * 0.75);
     var primary = document.querySelector("#primary");
     var availW = primary ? primary.clientWidth : window.innerWidth;
     var w = Math.min(Math.floor(maxH * ratio), availW);
     var h = Math.floor(w / ratio);
-    
-    var layers = [
-      document.querySelector("#player-container-outer"),
-      document.querySelector("#player-container-inner"),
-      document.querySelector("#player-container"),
-      document.querySelector("#player-theater-container"),
-      document.querySelector("ytd-player"),
-      document.querySelector("ytd-player #container"),
-      document.querySelector("#movie_player"),
-    ];
-    layers.forEach(function (el) {
+    SIZE_LAYERS.forEach(function (sel) {
+      var el = document.querySelector(sel);
       if (!el) return;
       el.style.setProperty("width", w + "px", "important");
       el.style.setProperty("height", h + "px", "important");
@@ -1425,7 +658,7 @@ if (button_style == BUTTON_STYLE_GOOGLE) {
       el.style.setProperty("margin-left", "auto", "important");
       el.style.setProperty("margin-right", "auto", "important");
     });
-    var vid = movie_player ? movie_player.find("video")[0] : null;
+    var vid = getVideo();
     if (vid) {
       vid.style.setProperty("width", w + "px", "important");
       vid.style.setProperty("height", h + "px", "important");
@@ -1433,148 +666,391 @@ if (button_style == BUTTON_STYLE_GOOGLE) {
     }
   }
 
-  function ystyleClearSize() {
-    var props = ["width", "height", "max-width", "max-height", "margin-left", "margin-right", "object-fit"];
-    [document.querySelector("#player-container-outer"),
-      document.querySelector("#player-container-inner"),
-      document.querySelector("#player-container"),
-      document.querySelector("#player-theater-container"),
-      document.querySelector("ytd-player"),
-      document.querySelector("ytd-player #container"),
-      document.querySelector("#movie_player"),
-      movie_player ? movie_player.find("video")[0] : null].forEach(function (el) {
+  function clearPlayerSize() {
+    var els = SIZE_LAYERS.map(function (sel) { return document.querySelector(sel); });
+    els.push(getVideo());
+    els.forEach(function (el) {
       if (!el) return;
-      props.forEach(function (p) { el.style.removeProperty(p); });
+      SIZE_PROPS.forEach(function (p) { el.style.removeProperty(p); });
+    });
+    lastTall = null;
+  }
+
+  function applyAspect(isResizeEvent) {
+    if (!document.body.classList.contains("ystyle-active")) return;
+    var flexy = document.querySelector("ytd-watch-flexy");
+    var vid = getVideo();
+    if (!flexy || !vid || !vid.videoWidth || !vid.videoHeight) return;
+    var ratio = vid.videoWidth / vid.videoHeight;
+    // 4:3 and narrower are clamped to 75% of the window height because the page can't scroll
+    var tall = ratio <= 1.4 && !flexy.hasAttribute("fullscreen");
+    if (tall) {
+      if (lastTall !== true) {
+        lastTall = true;
+        $("body").addClass("ystyle-tall-video");
+      }
+      enforcePlayerSize(ratio);
+    } else if (lastTall !== false) {
+      lastTall = false;
+      $("body").removeClass("ystyle-tall-video");
+      clearPlayerSize();
+      lastTall = false;
+      if (!isResizeEvent) window.dispatchEvent(new Event("resize"));
+    }
+  }
+
+  function startAspectWatcher() {
+    if (aspectTimer) return;
+    aspectTimer = setInterval(function () { applyAspect(false); }, 2000);
+  }
+
+  function stopAspectWatcher() {
+    if (aspectTimer) clearInterval(aspectTimer);
+    aspectTimer = null;
+    clearTimeout(aspectResizeTimer);
+  }
+
+  // Listeners are bound once; each one checks that the sidebar is currently active.
+  function bindGlobalHandlers() {
+    $(window).on("resize.ystyle", function () {
+      if (!isEnabled() || !document.body.classList.contains("ystyle-active")) return;
+      clearTimeout(aspectResizeTimer);
+      aspectResizeTimer = setTimeout(function () {
+        applyHeights();
+        applyAspect(true);
+      }, 150);
+    });
+    $(document).on("fullscreenchange.ystyle webkitfullscreenchange.ystyle mozfullscreenchange.ystyle", function () {
+      if (!isEnabled() || !document.body.classList.contains("ystyle-active")) return;
+      setTimeout(function () {
+        applySidebarWidth();
+        applyHeights();
+        lastTall = null;
+        applyAspect(false);
+      }, 250);
     });
   }
 
-  function ystyleApplyAspectRatio(isResizeEvent) {
-    if (!document.body.classList.contains("ystyle-active")) return;
-    var flexy = document.querySelector("ytd-watch-flexy");
-    var vid = movie_player ? movie_player.find("video")[0] : null;
-    if (!flexy || !vid || !vid.videoWidth || !vid.videoHeight) return;
-    
-    var ratio = vid.videoWidth / vid.videoHeight;
-    var tall = ratio <= 1.4 && !flexy.hasAttribute("fullscreen");
-    
-    if (tall) {
-      if (window.ystyleLastTall !== true) {
-        window.ystyleLastTall = true;
-        $("body").addClass("ystyle-tall-video");
+  // ------------------------------------------------------------- A-B looper
+  var looper = { startPos: 0, endPos: -1 };
+  var loopOn = false;
+  var loopTimer = null;
+  var loopVideo = null;
+  var loopBtnAttempts = 0;
+  var drag = null;
+
+  function loopEnded() {
+    this.currentTime = looper.startPos > 0 ? looper.startPos : 0;
+    var p = this.play();
+    if (p && p.catch) p.catch(function () {});
+  }
+  function loopPaused() {
+    if (isFinite(this.duration) && this.duration <= this.currentTime + 0.01) loopEnded.call(this);
+  }
+  function loopPlayed() {
+    this.loop = true;
+  }
+
+  function startLoop() {
+    var vid = getVideo();
+    if (!vid) return;
+    loopVideo = vid;
+    vid.loop = true;
+    vid.addEventListener("ended", loopEnded, false);
+    vid.addEventListener("pause", loopPaused, false);
+    vid.addEventListener("play", loopPlayed, false);
+    clearInterval(loopTimer);
+    loopTimer = setInterval(function () {
+      var v = getVideo();
+      if (!v || !isFinite(v.duration) || v.duration <= 0) return;
+      var ct = v.currentTime;
+      var pastEnd = looper.endPos > 0 ? ct > looper.endPos : v.ended || ct >= v.duration - 0.5;
+      var beforeStart = looper.startPos > 0 && ct < looper.startPos - 0.25;
+      if (pastEnd || beforeStart) {
+        v.currentTime = looper.startPos > 0 ? looper.startPos : 0;
+        if (v.paused || v.ended) {
+          var p = v.play();
+          if (p && p.catch) p.catch(function () {});
+        }
       }
-      // Recalculate dimensions based on new window size
-      ystyleEnforceSize(ratio);
-    } else if (window.ystyleLastTall !== false) {
-      window.ystyleLastTall = false;
-      $("body").removeClass("ystyle-tall-video");
-      ystyleClearSize();
-      // CRITICAL FIX: ONLY dispatch synthetic resize if this wasn't triggered BY a native resize event.
-      // This prevents the infinite loop that causes the black screen/browser lag.
-      if (!isResizeEvent) {
-        window.dispatchEvent(new Event('resize'));
+    }, 500);
+  }
+
+  function stopLoop() {
+    clearInterval(loopTimer);
+    loopTimer = null;
+    var vid = loopVideo || getVideo();
+    if (vid) {
+      vid.loop = false;
+      vid.removeEventListener("ended", loopEnded, false);
+      vid.removeEventListener("pause", loopPaused, false);
+      vid.removeEventListener("play", loopPlayed, false);
+    }
+    loopVideo = null;
+  }
+
+  function progressBar() {
+    return $("#movie_player .ytp-progress-bar")[0] || null;
+  }
+
+  function relocateChooser() {
+    var bar = progressBar();
+    var vid = getVideo();
+    var left = $("#loop_left");
+    var right = $("#loop_right");
+    if (!bar || !vid || !left.length || !right.length || !isFinite(vid.duration) || vid.duration <= 0) return;
+    var totalW = bar.clientWidth;
+    left.css("left", (looper.startPos * totalW) / vid.duration + "px");
+    right.css("left", (looper.endPos > 0 ? (looper.endPos * totalW) / vid.duration - 8 : totalW - 8) + "px");
+  }
+
+  function resetLooper() {
+    looper.startPos = 0;
+    looper.endPos = -1;
+    relocateChooser();
+  }
+
+  function ensureChooser() {
+    var container = $("#movie_player .ytp-progress-bar-container");
+    if (container.length === 0) return false;
+    if (container.find("#loop_left").length === 0) {
+      var left = $('<div id="loop_left" class="loop_left_b" style="display:none"></div>');
+      var right = $('<div id="loop_right" class="loop_right_b" style="display:none"></div>');
+      container.append(left).append(right);
+      var bar = progressBar();
+      if (bar) {
+        left.css("left", "0px");
+        right.css("left", $(bar).width() + "px");
       }
+      left[0].addEventListener("mousedown", chooserDown, false);
+      right[0].addEventListener("mousedown", chooserDown, false);
+    }
+    return true;
+  }
+
+  function chooserDown(e) {
+    var left = $("#loop_left");
+    var right = $("#loop_right");
+    drag = {
+      target: e.target,
+      pX: e.clientX,
+      leftX: parseFloat(left.css("left")) || 0,
+      rightX: parseFloat(right.css("left")) || 0,
+      offsetX: e.pageX - $(e.target).offset().left
+    };
+    window.addEventListener("mousemove", chooserMove, true);
+    e.stopPropagation();
+  }
+
+  function chooserUp(e) {
+    if (!drag) return;
+    drag = null;
+    window.removeEventListener("mousemove", chooserMove, true);
+    var bar = progressBar();
+    if (bar) bar.dispatchEvent(new MouseEvent("mouseout", { clientX: e.clientX, clientY: e.clientY }));
+    e.stopPropagation();
+  }
+
+  function chooserMove(e) {
+    if (!drag) return;
+    var bar = progressBar();
+    var vid = getVideo();
+    if (!bar || !vid || e.target === bar || !isFinite(vid.duration)) return;
+    var div = drag.target;
+    var curX = parseFloat(div.style.left);
+    if (isNaN(curX)) curX = 0;
+    var eattr = {
+      screenX: e.screenX, screenY: e.screenY, clientX: e.clientX - drag.offsetX, clientY: e.clientY,
+      ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, button: 3, buttons: 0
+    };
+    bar.dispatchEvent(new MouseEvent("mousemove", eattr));
+    bar.dispatchEvent(new MouseEvent("mouseover", eattr));
+    var nextX = curX + e.clientX - drag.pX;
+    var toTime = function (pos) { return (pos * vid.duration) / bar.clientWidth; };
+    if (div.id === "loop_left") {
+      if (nextX > drag.rightX - 5 || nextX < 0) return;
+      looper.startPos = toTime(nextX);
+    } else {
+      if (nextX < drag.leftX + 5 || nextX > bar.clientWidth) return;
+      looper.endPos = toTime(nextX);
+    }
+    div.style.left = nextX + "px";
+    drag.pX = e.clientX;
+  }
+
+  function loopSvg(on) {
+    var path =
+      "M26.466,21.04 L30.966,16 L27.8,16 C26.873,11.435 22.841,8 18.001,8 C12.474,8 8,12.477 8,18 C8,23.523 12.474,28 18.001,28 C21.181,28 24.009,26.511 25.841,24.197 L24.005,22.361 C22.652,24.217 20.471,25.427 18.001,25.427 C13.899,25.427 10.569,22.101 10.569,18 C10.569,13.898 13.899,10.572 18.001,10.572 C21.407,10.572 24.268,12.871 25.142,16 L21.966,16 L26.466,21.04";
+    return (
+      '<svg width="100%" height="100%" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">' +
+      '<defs><path id="ytpaloop-10" d="' + path + '"' + (on ? "" : ' fill="#cccccc" fill-opacity="0.5"') + "></path></defs>" +
+      '<g><use xlink:href="#ytpaloop-10" class="ytp-svg-shadow"/><use xlink:href="#ytpaloop-10" class="ytp-svg-fill"/></g></svg>'
+    );
+  }
+
+  function setLoop(on) {
+    loopOn = on;
+    var btn = $("#autoloopone");
+    btn.find("svg").remove();
+    btn.append(loopSvg(on));
+    btn[0].title = on ? "Loop is On" : "Loop is Off";
+    if (on) {
+      ensureChooser();
+      startLoop();
+      $("#loop_left, #loop_right").css("display", "");
+      relocateChooser();
+    } else {
+      stopLoop();
+      $("#loop_left, #loop_right").css("display", "none");
     }
   }
 
-  // Poll every 2 seconds to catch video changes safely
-  window.ystyleAspectInterval = setInterval(function() {
-      ystyleApplyAspectRatio(false);
-  }, 2000);
+  function addLoopButton() {
+    var player = $("#movie_player");
+    var controls = player.find(".ytp-left-controls");
+    if (controls.length === 0) controls = player.find(".ytp-chrome-controls");
+    if (controls.length === 0) return false;
+    if (controls.find("#autoloopone").length !== 0) return true;
 
-  // Debounced window resize handler
-  var ystyleResizeTimer;
-  $(window).off("resize.ystyleAspect").on("resize.ystyleAspect", function () { 
-    clearTimeout(ystyleResizeTimer);
-    ystyleResizeTimer = setTimeout(function() {
-        // Recalculate sizes for tall videos, but tell the function NOT to dispatch synthetic resize
-        ystyleApplyAspectRatio(true); 
-    }, 150);
-  });
+    var ref = player.find(".ytp-play-button");
+    var btn = $('<button class="ytp-button" id="autoloopone"> </button>');
+    btn.css({
+      width: (ref.width() || 46) + "px",
+      height: (ref.height() || 36) + "px",
+      "vertical-align": ref.css("vertical-align") || "top",
+      "margin-right": "10px"
+    });
+    btn.append(loopSvg(false));
+    btn[0].title = "Loop is Off";
+    btn.on("click", function () {
+      setLoop(!loopOn);
+    });
+    btn.prependTo(controls);
+    if (loopOn) setLoop(true);
+    return true;
+  }
 
-  var onTitleChange = function () {
-    getCurrentStyle();
-    if (current_style == STYLE_TIGHT) {
-      tightStyle();
+  function ensureLoopButton() {
+    if (addLoopButton()) {
+      loopBtnAttempts = 0;
+      return;
     }
-    ystyleLastTall = null; 
-    ystyleApplyAspectRatio();
-    addLoopButton();
-    if (updateMenu) {
-      updateMenu();
+    if (loopBtnAttempts < 5) {
+      loopBtnAttempts++;
+      setTimeout(ensureLoopButton, 1000);
     }
-    // --- AUTO-OPEN HANDLERS ON VIDEO CHANGE ---
-    let menuBar = $("#youtubestyle_menu_bar");
-    
-    // Check if the 'List' tab is focused
-    if (menuBar.find(".list_menu").hasClass("focused")) {
-      if (typeof window.autoExpandPlaylistElement === 'function') {
-        window.autoExpandPlaylistElement();
-      }
+  }
+
+  function bindLoopHandlers() {
+    window.addEventListener("mouseup", chooserUp, false);
+    $(document).on("click.ystyleLoop", "#movie_player .ytp-fullscreen-button, #movie_player .ytp-size-button", function () {
+      setTimeout(relocateChooser, 500);
+    });
+    $(document).on("fullscreenchange.ystyleLoop webkitfullscreenchange.ystyleLoop mozfullscreenchange.ystyleLoop", function () {
+      setTimeout(relocateChooser, 500);
+    });
+  }
+
+  // ------------------------------------------------------------- navigation
+  var navTimer = null;
+
+  function scheduleNavigate() {
+    clearTimeout(navTimer);
+    navTimer = setTimeout(onNavigate, 60);
+  }
+
+  function onNavigate() {
+    var key = location.pathname + location.search;
+    var changed = key !== lastUrlKey;
+    if (changed) {
+      lastUrlKey = key;
+      attempts = 0;
+      lastTall = null;
+      resetLooper();
     }
-    
-    // Check if the 'Chat' tab is focused
-    else if (menuBar.find(".chat_menu").hasClass("focused")) {
-      if (typeof window.autoExpandChatElement === 'function') {
-        window.autoExpandChatElement();
-      }
+
+    if (isEnabled()) tightStyle();
+    else releasePage();
+
+    applyAspect(false);
+    ensureLoopButton();
+    updateMenu();
+
+    if (changed && built) {
+      var cur = tabById(currentTab);
+      if (cur && cur.menuid === "list_menu") autoExpandPlaylist();
+      else if (cur && cur.menuid === "chat_menu") autoExpandChat();
+    }
+  }
+
+  function observeTitle() {
+    var title = document.querySelector("title");
+    if (!title) return null;
+    var obs = new MutationObserver(scheduleNavigate);
+    obs.observe(title, { subtree: true, characterData: true, childList: true });
+    return title;
+  }
+
+  // -------------------------------------------------- public API for shortcuts
+  window.YS = {
+    cycleTab: function (dir) {
+      if (!isEnabled() || !built || !isWatchPage()) return false;
+      var vis = visibleTabs();
+      if (vis.length < 2) return false;
+      var idx = -1;
+      vis.forEach(function (t, i) {
+        if (t.menuid === currentTab) idx = i;
+      });
+      var next = vis[(idx + dir + vis.length * 2) % vis.length];
+      activateTab(next.menuid, true);
+      return true;
     }
   };
-  //$('title').bind('DOMSubtreeModified', onTitleChange);
-  new MutationObserver(function (mutations) {
-    onTitleChange();
-  }).observe(document.querySelector("title"), {
-    subtree: true,
-    characterData: true,
-    childList: true,
-  });
 
-  getCurrentStyle();
-  if (current_style == STYLE_TIGHT) {
-    setTimeout(tightStyle, 1000);
-  }
-  ystyleLastTall = null;
-  ystyleApplyAspectRatio();
-  addLoopButton();
+  // ------------------------------------------------------------------- boot
+  function boot() {
+    bindGlobalHandlers();
+    bindLoopHandlers();
 
-  chrome.runtime.onMessage.addListener(function (msg, _, sendResponse) {
-    if (msg.hasOwnProperty("cmd")) {
-      if (msg.cmd === "style_tight") {
-        setCurrentStyle(STYLE_TIGHT);
+    var watchedTitle = observeTitle();
+    // <title> can be replaced by the page; re-attach if that happens
+    new MutationObserver(function () {
+      var t = document.querySelector("title");
+      if (t && t !== watchedTitle) {
+        watchedTitle = observeTitle();
+        scheduleNavigate();
+      }
+    }).observe(document.head || document.documentElement, { childList: true });
+
+    document.addEventListener("yt-navigate-finish", scheduleNavigate);
+    window.addEventListener("popstate", scheduleNavigate);
+
+    chrome.runtime.onMessage.addListener(function (msg) {
+      if (msg && msg.cmd === "hashchange") scheduleNavigate();
+    });
+
+    chrome.storage.onChanged.addListener(function (changes, area) {
+      if (area !== "local") return;
+      var touched = false;
+      Object.keys(DEFAULTS).forEach(function (k) {
+        if (changes[k]) {
+          S[k] = changes[k].newValue === undefined ? DEFAULTS[k] : changes[k].newValue;
+          touched = true;
+        }
+      });
+      if (!touched) return;
+      normalizeSettings();
+      if (changes.style) {
+        if (isEnabled()) onNavigate();
+        else recover();
+      } else if (changes.menu_btn_style && isEnabled() && built) {
+        recover(); // rebuild so the new button style applies without a refresh
         tightStyle();
-      } else if (msg.cmd === "style_recover") {
-        setCurrentStyle(STYLE_ORIG);
-        recover();
-      } else if (msg.cmd === "getsid") {
-        sendResponse({ 
-            settings: {
-                style: current_style,
-                default_tab: localStorage.getItem("default_tab") || "2",
-                menu_btn_style: localStorage.getItem("menu_btn_style") || "0"
-            }
-        });
-      } else if (msg.cmd === "hashchange") {
-        initAnchors();
+      }
+    });
 
-        onTitleChange();
-      }
-      else if (msg.cmd === "update_setting") {
-          localStorage.setItem(msg.key, msg.value);
-          
-          // Find the corresponding setting element in the on-page settings UI and trigger it
-          let $selector = null;
-          if (msg.key === "default_tab") {
-              $selector = $(`#ystyle_defaulttab input[value="${msg.value}"]`);
-          } else if (msg.key === "menu_btn_style") {
-              $selector = $(`#ystyle_btn_style input[value="${msg.value}"]`);
-          }
-          
-          if ($selector && $selector.length) {
-              $selector.prop('checked', true).trigger('change');
-          } else {
-              // If the on-page UI is not present, the logic will be applied 
-              // when tightStyle runs next time as it reads from localStorage.
-          }
-      }
-    }
-  });
+    onNavigate();
+  }
+
+  loadSettings(boot);
 })();

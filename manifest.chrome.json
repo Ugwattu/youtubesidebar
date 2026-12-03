@@ -1,0 +1,47 @@
+{
+  "manifest_version": 3,
+  "name": "YouTube Sidebar",
+  "short_name": "YouTube Sidebar",
+  "version": "4.0",
+  "description": "Fork of youstyle - Description, Comments, Related, Playlist and Chat in a sidebar, plus keyboard shortcuts.",
+  "icons": {
+    "16": "images/youtubesidebar16.png",
+    "48": "images/youtubesidebar48.png",
+    "128": "images/youtubesidebar128.png"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "https://www.youtube.com/*",
+    "https://youtube.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://youtube.com/*"
+      ],
+      "js": [
+        "jquery.min.js",
+        "chrome.js",
+        "shortcuts.js"
+      ],
+      "css": [
+        "youtubestyle.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_icon": {
+      "19": "images/youtubesidebar19.png",
+      "38": "images/youtubesidebar38.png"
+    },
+    "default_title": "YouTube Sidebar",
+    "default_popup": "menu.html"
+  }
+}
