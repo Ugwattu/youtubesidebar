@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "YouTube Sidebar",
   "short_name": "YouTube Sidebar",
-  "version": "4.0",
+  "version": "4.1",
   "description": "Fork of youstyle - Description, Comments, Related, Playlist and Chat in a sidebar, plus keyboard shortcuts.",
   "icons": {
     "16": "images/youtubesidebar16.png",

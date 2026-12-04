@@ -575,6 +575,7 @@
     // playlist / chat contents often arrive a moment later
     setTimeout(updateMenu, 1500);
     setTimeout(updateMenu, 4000);
+    nudgeResize(600); // the column widths changed: let YouTube re-fit the player
   }
 
   function recover() {
@@ -629,10 +630,15 @@
   }
 
   // ------------------------------------------------------- tall-video sizing
+  // YouTube owns the inline width/height of the player and the <video> element. We only ever
+  // touch styles that we set ourselves (tall videos), we remember what was there before, and we
+  // put exactly that back. Blindly clearing those properties used to collapse the video (audio
+  // but no picture) after fullscreen or after visiting another page.
   var aspectTimer = null;
   var aspectResizeTimer = null;
+  var nudgeTimer = null;
   var lastTall = null;
-  var SIZE_PROPS = ["width", "height", "max-width", "max-height", "margin-left", "margin-right", "object-fit"];
+  var sizeBackup = new Map(); // element -> { property: [value, priority] }
   var SIZE_LAYERS = [
     "#player-container-outer", "#player-container-inner", "#player-container", "#player-theater-container",
     "ytd-player", "ytd-player #container", "#movie_player"
@@ -640,6 +646,29 @@
 
   function getVideo() {
     return $("#movie_player video.html5-main-video")[0] || $("#movie_player video")[0] || null;
+  }
+
+  function isFullscreen() {
+    var flexy = document.querySelector("ytd-watch-flexy");
+    return !!(document.fullscreenElement || (flexy && flexy.hasAttribute("fullscreen")));
+  }
+
+  function rememberAndSet(el, prop, value) {
+    var rec = sizeBackup.get(el);
+    if (!rec) {
+      rec = {};
+      sizeBackup.set(el, rec);
+    }
+    if (!(prop in rec)) rec[prop] = [el.style.getPropertyValue(prop), el.style.getPropertyPriority(prop)];
+    el.style.setProperty(prop, value, "important");
+  }
+
+  // Ask YouTube to recompute its own layout (it listens for window resize).
+  function nudgeResize(delay) {
+    clearTimeout(nudgeTimer);
+    nudgeTimer = setTimeout(function () {
+      if (!isFullscreen()) window.dispatchEvent(new Event("resize"));
+    }, delay || 50);
   }
 
   function enforcePlayerSize(ratio) {
@@ -651,29 +680,35 @@
     SIZE_LAYERS.forEach(function (sel) {
       var el = document.querySelector(sel);
       if (!el) return;
-      el.style.setProperty("width", w + "px", "important");
-      el.style.setProperty("height", h + "px", "important");
-      el.style.setProperty("max-width", w + "px", "important");
-      el.style.setProperty("max-height", h + "px", "important");
-      el.style.setProperty("margin-left", "auto", "important");
-      el.style.setProperty("margin-right", "auto", "important");
+      rememberAndSet(el, "width", w + "px");
+      rememberAndSet(el, "height", h + "px");
+      rememberAndSet(el, "max-width", w + "px");
+      rememberAndSet(el, "max-height", h + "px");
+      rememberAndSet(el, "margin-left", "auto");
+      rememberAndSet(el, "margin-right", "auto");
     });
     var vid = getVideo();
     if (vid) {
-      vid.style.setProperty("width", w + "px", "important");
-      vid.style.setProperty("height", h + "px", "important");
-      vid.style.setProperty("object-fit", "contain", "important");
+      rememberAndSet(vid, "width", w + "px");
+      rememberAndSet(vid, "height", h + "px");
+      rememberAndSet(vid, "object-fit", "contain");
     }
   }
 
-  function clearPlayerSize() {
-    var els = SIZE_LAYERS.map(function (sel) { return document.querySelector(sel); });
-    els.push(getVideo());
-    els.forEach(function (el) {
-      if (!el) return;
-      SIZE_PROPS.forEach(function (p) { el.style.removeProperty(p); });
-    });
+  // Restores only what enforcePlayerSize changed. Does nothing (and never nudges) otherwise.
+  function clearPlayerSize(skipNudge) {
     lastTall = null;
+    if (sizeBackup.size === 0) return false;
+    sizeBackup.forEach(function (rec, el) {
+      Object.keys(rec).forEach(function (prop) {
+        var before = rec[prop];
+        if (before[0]) el.style.setProperty(prop, before[0], before[1]);
+        else el.style.removeProperty(prop);
+      });
+    });
+    sizeBackup.clear();
+    if (!skipNudge) nudgeResize(50);
+    return true;
   }
 
   function applyAspect(isResizeEvent) {
@@ -683,7 +718,7 @@
     if (!flexy || !vid || !vid.videoWidth || !vid.videoHeight) return;
     var ratio = vid.videoWidth / vid.videoHeight;
     // 4:3 and narrower are clamped to 75% of the window height because the page can't scroll
-    var tall = ratio <= 1.4 && !flexy.hasAttribute("fullscreen");
+    var tall = ratio <= 1.4 && !isFullscreen();
     if (tall) {
       if (lastTall !== true) {
         lastTall = true;
@@ -691,11 +726,9 @@
       }
       enforcePlayerSize(ratio);
     } else if (lastTall !== false) {
-      lastTall = false;
       $("body").removeClass("ystyle-tall-video");
-      clearPlayerSize();
+      clearPlayerSize(isResizeEvent);
       lastTall = false;
-      if (!isResizeEvent) window.dispatchEvent(new Event("resize"));
     }
   }
 
@@ -716,92 +749,143 @@
       if (!isEnabled() || !document.body.classList.contains("ystyle-active")) return;
       clearTimeout(aspectResizeTimer);
       aspectResizeTimer = setTimeout(function () {
-        applyHeights();
+        if (!isFullscreen()) applyHeights();
         applyAspect(true);
       }, 150);
     });
     $(document).on("fullscreenchange.ystyle webkitfullscreenchange.ystyle mozfullscreenchange.ystyle", function () {
       if (!isEnabled() || !document.body.classList.contains("ystyle-active")) return;
       setTimeout(function () {
+        lastTall = null;
+        applyAspect(false); // fullscreen: only undoes our own tall-video sizing, otherwise a no-op
+        if (isFullscreen()) return; // leave YouTube's fullscreen layout completely alone
         applySidebarWidth();
         applyHeights();
-        lastTall = null;
-        applyAspect(false);
       }, 250);
     });
   }
 
   // ------------------------------------------------------------- A-B looper
+  // This deliberately follows the original (3.x) implementation: same structure, same event
+  // wiring (listeners on the markers themselves, window mousemove in the capture phase) and the
+  // same drag maths, because the marker dragging worked well there. Only clear bugs were fixed:
+  //   - markers/loop positions reset when a different video starts
+  //   - the loop restarts at the real end of the video (the duration used to be rounded)
+  //   - the drag no longer stalls when the pointer is over the progress bar, and it is clamped
+  //     instead of freezing at the limits
+  //   - the right marker's position is the same after a relayout as after dragging (it was 8px off)
+  //   - no use of the global `event` that threw in Firefox content scripts
   var looper = { startPos: 0, endPos: -1 };
-  var loopOn = false;
-  var loopTimer = null;
-  var loopVideo = null;
-  var loopBtnAttempts = 0;
-  var drag = null;
+  var lastVideoId = null;
+  var activeMouseUp = null;
 
-  function loopEnded() {
-    this.currentTime = looper.startPos > 0 ? looper.startPos : 0;
-    var p = this.play();
-    if (p && p.catch) p.catch(function () {});
-  }
-  function loopPaused() {
-    if (isFinite(this.duration) && this.duration <= this.currentTime + 0.01) loopEnded.call(this);
-  }
-  function loopPlayed() {
-    this.loop = true;
+  // The original called the global `event.stopPropagation()`; keep that behaviour, minus the exception.
+  function stopWindowEvent() {
+    var ev = window.event;
+    if (ev && typeof ev.stopPropagation === "function") ev.stopPropagation();
   }
 
-  function startLoop() {
-    var vid = getVideo();
-    if (!vid) return;
-    loopVideo = vid;
-    vid.loop = true;
-    vid.addEventListener("ended", loopEnded, false);
-    vid.addEventListener("pause", loopPaused, false);
-    vid.addEventListener("play", loopPlayed, false);
-    clearInterval(loopTimer);
-    loopTimer = setInterval(function () {
-      var v = getVideo();
-      if (!v || !isFinite(v.duration) || v.duration <= 0) return;
-      var ct = v.currentTime;
-      var pastEnd = looper.endPos > 0 ? ct > looper.endPos : v.ended || ct >= v.duration - 0.5;
-      var beforeStart = looper.startPos > 0 && ct < looper.startPos - 0.25;
-      if (pastEnd || beforeStart) {
-        v.currentTime = looper.startPos > 0 ? looper.startPos : 0;
-        if (v.paused || v.ended) {
-          var p = v.play();
-          if (p && p.catch) p.catch(function () {});
-        }
+  function playSafely(v) {
+    var p = v.play();
+    if (p && typeof p.catch === "function") p.catch(function () {});
+  }
+
+  var autoReplayListener = {
+    status: 0,
+    video: null,
+    onend: function () {
+      var vp = this;
+      vp.currentTime = looper.startPos > 0 ? looper.startPos : 0;
+      vp.pause();
+      playSafely(vp);
+    },
+    onpause: function () {
+      var vp = this;
+      var ct = vp.currentTime;
+      var tt = vp.duration;
+      if (tt <= ct + 0.01) {
+        vp.currentTime = looper.startPos > 0 ? looper.startPos : 0;
+        vp.pause();
+        playSafely(vp);
       }
-    }, 500);
-  }
-
-  function stopLoop() {
-    clearInterval(loopTimer);
-    loopTimer = null;
-    var vid = loopVideo || getVideo();
-    if (vid) {
-      vid.loop = false;
-      vid.removeEventListener("ended", loopEnded, false);
-      vid.removeEventListener("pause", loopPaused, false);
-      vid.removeEventListener("play", loopPlayed, false);
+    },
+    onplay: function () {
+      var vp = this;
+      vp.loop = true;
+    },
+    start: function () {
+      var v = getVideo();
+      if (!v) return;
+      this.video = v;
+      v.loop = true;
+      v.addEventListener("ended", this.onend, false);
+      v.addEventListener("pause", this.onpause);
+      v.addEventListener("play", this.onplay);
+      this.status = 1;
+    },
+    stop: function () {
+      var v = this.video || getVideo();
+      if (v) {
+        v.loop = false;
+        v.removeEventListener("ended", this.onend, false);
+        v.removeEventListener("pause", this.onpause, false);
+        v.removeEventListener("play", this.onplay, false);
+      }
+      this.video = null;
+      this.status = 0;
+    },
+    toggle: function () {
+      if (this.status === 0) this.start();
+      else this.stop();
     }
-    loopVideo = null;
-  }
+  };
 
-  function progressBar() {
-    return $("#movie_player .ytp-progress-bar")[0] || null;
-  }
+  var autoReplayWorker = {
+    status: 0,
+    autoReplyTimer: null,
+    start: function () {
+      if (this.autoReplyTimer != null) clearInterval(this.autoReplyTimer);
+      this.autoReplyTimer = setInterval(function () {
+        var v = getVideo();
+        if (!v) return;
+        var ct = v.currentTime;
+        var tt = v.duration;
+        if (
+          tt <= ct + 0.5 ||
+          v.ended === true ||
+          (looper.endPos > 0 && ct > looper.endPos) ||
+          (looper.startPos > 0 && ct < looper.startPos)
+        ) {
+          v.currentTime = looper.startPos;
+          v.pause();
+          playSafely(v);
+        }
+      }, 500);
+      this.status = 1;
+    },
+    stop: function () {
+      if (this.autoReplyTimer != null) clearInterval(this.autoReplyTimer);
+      this.autoReplyTimer = null;
+      this.status = 0;
+    },
+    toggle: function () {
+      if (this.status === 0) this.start();
+      else this.stop();
+    }
+  };
 
+  // Put the markers where looper.startPos / looper.endPos say (also used after fullscreen / size changes).
   function relocateChooser() {
-    var bar = progressBar();
-    var vid = getVideo();
-    var left = $("#loop_left");
-    var right = $("#loop_right");
-    if (!bar || !vid || !left.length || !right.length || !isFinite(vid.duration) || vid.duration <= 0) return;
-    var totalW = bar.clientWidth;
-    left.css("left", (looper.startPos * totalW) / vid.duration + "px");
-    right.css("left", (looper.endPos > 0 ? (looper.endPos * totalW) / vid.duration - 8 : totalW - 8) + "px");
+    var progressbar = $("#movie_player .ytp-progress-bar")[0];
+    var v = getVideo();
+    var chooserLeft = $("#loop_left");
+    var chooserRight = $("#loop_right");
+    if (!progressbar || !v || chooserLeft.length === 0 || chooserRight.length === 0) return;
+    var dur = v.duration;
+    var totalW = progressbar.clientWidth;
+    if (!isFinite(dur) || dur <= 0 || !totalW) return;
+    chooserLeft.css("left", (looper.startPos * totalW) / dur + "px");
+    chooserRight.css("left", (looper.endPos > 0 ? (looper.endPos * totalW) / dur : totalW) + "px");
   }
 
   function resetLooper() {
@@ -810,72 +894,110 @@
     relocateChooser();
   }
 
-  function ensureChooser() {
-    var container = $("#movie_player .ytp-progress-bar-container");
-    if (container.length === 0) return false;
-    if (container.find("#loop_left").length === 0) {
-      var left = $('<div id="loop_left" class="loop_left_b" style="display:none"></div>');
-      var right = $('<div id="loop_right" class="loop_right_b" style="display:none"></div>');
-      container.append(left).append(right);
-      var bar = progressBar();
-      if (bar) {
-        left.css("left", "0px");
-        right.css("left", $(bar).width() + "px");
+  function removeLoopChooser() {
+    $("#loop_left").remove();
+    $("#loop_right").remove();
+  }
+
+  function addLoopChooser() {
+    looper.startPos = 0;
+    looper.endPos = -1;
+    var progressbar = $("#movie_player .ytp-progress-bar")[0];
+    var progressbarContainer = $("#movie_player .ytp-progress-bar-container");
+    if (progressbarContainer.length === 0) return false;
+
+    var chooser = $(
+      '<div id="loop_left" class="" style="display:none"></div>' +
+        '<div id="loop_right" class="" style="display:none"></div>'
+    );
+    progressbarContainer.append(chooser);
+    var chooserLeft = progressbarContainer.find("#loop_left");
+    var chooserRight = progressbarContainer.find("#loop_right");
+    chooserLeft.addClass("loop_left_b");
+    chooserRight.addClass("loop_right_b");
+    if (progressbar != undefined && "clientWidth" in progressbar) {
+      chooserLeft.css("left", "0px");
+      chooserRight.css("left", $(progressbar).width() + "px");
+    }
+
+    var pX;
+    var target;
+    var leftX, rightX;
+    var offsetX;
+    var dragging = false;
+
+    function postoTime(pos) {
+      var v = getVideo();
+      var totalwidth = progressbar.clientWidth;
+      var totalduration = v ? v.duration : NaN;
+      return (pos * totalduration) / totalwidth;
+    }
+
+    function mouseUp(e) {
+      window.removeEventListener("mousemove", divMove, true);
+      if (dragging) {
+        dragging = false;
+        if (progressbar) progressbar.dispatchEvent(new MouseEvent("mouseout", e));
       }
-      left[0].addEventListener("mousedown", chooserDown, false);
-      right[0].addEventListener("mousedown", chooserDown, false);
+      stopWindowEvent();
     }
+
+    function mouseDown(e) {
+      window.addEventListener("mousemove", divMove, true);
+      dragging = true;
+      target = e.target;
+      pX = e.clientX;
+      leftX = parseFloat(chooserLeft.css("left"));
+      rightX = parseFloat(chooserRight.css("left"));
+      offsetX = e.pageX - $(target).offset().left;
+      stopWindowEvent();
+    }
+
+    function divMove(e) {
+      if (e.button == 3 || e.isTrusted === false) {
+        return; // our own synthetic hover events below
+      }
+      var div = target;
+      var curX = parseFloat(div.style.left);
+      if (isNaN(curX)) {
+        curX = 0.0;
+      }
+      var eattr = {
+        screenX: e.screenX,
+        screenY: e.screenY,
+        clientX: e.clientX - offsetX,
+        clientY: e.clientY,
+        ctrlKey: false,
+        shiftKey: false,
+        altKey: false,
+        metaKey: false,
+        button: 3,
+        buttonid: 3,
+        buttons: 0
+      };
+      if (progressbar) {
+        progressbar.dispatchEvent(new MouseEvent("mousemove", eattr));
+        progressbar.dispatchEvent(new MouseEvent("mouseover", eattr));
+      }
+      var nextX = curX + e.clientX - pX;
+      // right must > left
+      if (div == chooserLeft[0]) {
+        nextX = Math.max(0, Math.min(nextX, rightX - 5));
+        looper.startPos = postoTime(nextX);
+      } else {
+        nextX = Math.min(progressbar.clientWidth, Math.max(nextX, leftX + 5));
+        looper.endPos = nextX >= progressbar.clientWidth - 1 ? -1 : postoTime(nextX);
+      }
+      div.style.left = nextX + "px";
+      pX = e.clientX;
+    }
+
+    if (chooserLeft.length > 0) chooserLeft[0].addEventListener("mousedown", mouseDown, false);
+    if (chooserRight.length > 0) chooserRight[0].addEventListener("mousedown", mouseDown, false);
+    if (activeMouseUp) window.removeEventListener("mouseup", activeMouseUp, false);
+    activeMouseUp = mouseUp;
+    window.addEventListener("mouseup", mouseUp, false);
     return true;
-  }
-
-  function chooserDown(e) {
-    var left = $("#loop_left");
-    var right = $("#loop_right");
-    drag = {
-      target: e.target,
-      pX: e.clientX,
-      leftX: parseFloat(left.css("left")) || 0,
-      rightX: parseFloat(right.css("left")) || 0,
-      offsetX: e.pageX - $(e.target).offset().left
-    };
-    window.addEventListener("mousemove", chooserMove, true);
-    e.stopPropagation();
-  }
-
-  function chooserUp(e) {
-    if (!drag) return;
-    drag = null;
-    window.removeEventListener("mousemove", chooserMove, true);
-    var bar = progressBar();
-    if (bar) bar.dispatchEvent(new MouseEvent("mouseout", { clientX: e.clientX, clientY: e.clientY }));
-    e.stopPropagation();
-  }
-
-  function chooserMove(e) {
-    if (!drag) return;
-    var bar = progressBar();
-    var vid = getVideo();
-    if (!bar || !vid || e.target === bar || !isFinite(vid.duration)) return;
-    var div = drag.target;
-    var curX = parseFloat(div.style.left);
-    if (isNaN(curX)) curX = 0;
-    var eattr = {
-      screenX: e.screenX, screenY: e.screenY, clientX: e.clientX - drag.offsetX, clientY: e.clientY,
-      ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, button: 3, buttons: 0
-    };
-    bar.dispatchEvent(new MouseEvent("mousemove", eattr));
-    bar.dispatchEvent(new MouseEvent("mouseover", eattr));
-    var nextX = curX + e.clientX - drag.pX;
-    var toTime = function (pos) { return (pos * vid.duration) / bar.clientWidth; };
-    if (div.id === "loop_left") {
-      if (nextX > drag.rightX - 5 || nextX < 0) return;
-      looper.startPos = toTime(nextX);
-    } else {
-      if (nextX < drag.leftX + 5 || nextX > bar.clientWidth) return;
-      looper.endPos = toTime(nextX);
-    }
-    div.style.left = nextX + "px";
-    drag.pX = e.clientX;
   }
 
   function loopSvg(on) {
@@ -888,48 +1010,56 @@
     );
   }
 
-  function setLoop(on) {
-    loopOn = on;
+  // Shows the button/markers in the state of the loop objects (also after YouTube re-renders the controls).
+  function paintLoopState() {
     var btn = $("#autoloopone");
+    if (btn.length === 0) return;
+    var on = autoReplayWorker.status !== 0;
     btn.find("svg").remove();
     btn.append(loopSvg(on));
     btn[0].title = on ? "Loop is On" : "Loop is Off";
-    if (on) {
-      ensureChooser();
-      startLoop();
-      $("#loop_left, #loop_right").css("display", "");
-      relocateChooser();
-    } else {
-      stopLoop();
-      $("#loop_left, #loop_right").css("display", "none");
-    }
+    $("#loop_left").css("display", on ? "" : "none");
+    $("#loop_right").css("display", on ? "" : "none");
   }
 
   function addLoopButton() {
     var player = $("#movie_player");
-    var controls = player.find(".ytp-left-controls");
-    if (controls.length === 0) controls = player.find(".ytp-chrome-controls");
-    if (controls.length === 0) return false;
-    if (controls.find("#autoloopone").length !== 0) return true;
+    var playcontroldiv = player.find(".ytp-left-controls");
+    if (playcontroldiv.length == 0) playcontroldiv = player.find(".ytp-chrome-controls");
+    if (playcontroldiv.length == 0) return false;
+    if (playcontroldiv.find("#autoloopone").length != 0) return true;
 
-    var ref = player.find(".ytp-play-button");
-    var btn = $('<button class="ytp-button" id="autoloopone"> </button>');
-    btn.css({
-      width: (ref.width() || 46) + "px",
-      height: (ref.height() || 36) + "px",
-      "vertical-align": ref.css("vertical-align") || "top",
+    var refBtn = player.find(".ytp-play-button");
+    var autoloopBtn = $('<button class="ytp-button" id="autoloopone"> </button>');
+    // explicit size so the button is always clickable
+    autoloopBtn.css({
+      width: (refBtn.width() || 46) + "px",
+      height: (refBtn.height() || 36) + "px",
+      "vertical-align": refBtn.css("vertical-align") || "top",
       "margin-right": "10px"
     });
-    btn.append(loopSvg(false));
-    btn[0].title = "Loop is Off";
-    btn.on("click", function () {
-      setLoop(!loopOn);
+
+    autoloopBtn.click(function () {
+      if ($("#loop_left").length == 0) {
+        addLoopChooser();
+      }
+      autoReplayWorker.toggle();
+      autoReplayListener.toggle();
+      if (autoReplayWorker.status !== 0 && $("#movie_player").find("#loop_left").length == 0) {
+        addLoopChooser();
+      }
+      paintLoopState();
+      relocateChooser();
     });
-    btn.prependTo(controls);
-    if (loopOn) setLoop(true);
+
+    autoloopBtn.append(loopSvg(false));
+    autoloopBtn[0].title = "Loop is Off";
+    autoloopBtn.prependTo(playcontroldiv);
+    paintLoopState();
     return true;
   }
 
+  var loopBtnAttempts = 0;
   function ensureLoopButton() {
     if (addLoopButton()) {
       loopBtnAttempts = 0;
@@ -942,7 +1072,7 @@
   }
 
   function bindLoopHandlers() {
-    window.addEventListener("mouseup", chooserUp, false);
+    // relayout the markers after fullscreen / theater-mode changes (the original did this on those buttons)
     $(document).on("click.ystyleLoop", "#movie_player .ytp-fullscreen-button, #movie_player .ytp-size-button", function () {
       setTimeout(relocateChooser, 500);
     });
@@ -962,11 +1092,16 @@
   function onNavigate() {
     var key = location.pathname + location.search;
     var changed = key !== lastUrlKey;
+    var vidId = getVideoId();
+    if (vidId && vidId !== lastVideoId) {
+      lastVideoId = vidId;
+      resetLooper();
+    }
     if (changed) {
       lastUrlKey = key;
       attempts = 0;
       lastTall = null;
-      resetLooper();
+      if (isWatchPage()) nudgeResize(800);
     }
 
     if (isEnabled()) tightStyle();
