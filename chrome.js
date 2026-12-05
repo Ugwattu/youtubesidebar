@@ -141,7 +141,9 @@
   }
 
   function isBuiltValid() {
-    return built && menu && inDom(menu) && inDom(sidebardiv) && inDom(commentsdiv);
+    if (!(built && menu && inDom(menu) && inDom(sidebardiv) && inDom(commentsdiv))) return false;
+    for (var i = 0; i < tabs.length; i++) if (!inDom(tabs[i].div)) return false; // YouTube re-rendered it
+    return true;
   }
 
   // --------------------------------------------------------- page lock / unlock
@@ -368,6 +370,19 @@
     updateMenu();
   }
 
+  var TAB_ORDER = ["meta_menu", "comments_menu", "recommend_menu", "chat_menu", "list_menu"];
+
+  // Button look, applied per tab so tabs that appear later (Info, Chat, List) match the others.
+  function styleTabItem(mymenu) {
+    if (S.menu_btn_style === BUTTON_STYLE_GOOGLE) {
+      mymenu.find(".menutxt")
+        .removeClass("ystyle-flex")
+        .addClass("ytSpecButtonShapeNextHost ytSpecButtonShapeNextTonal ytSpecButtonShapeNextMono ytSpecButtonShapeNextSizeM");
+    } else {
+      mymenu.addClass("btnstyle_a");
+    }
+  }
+
   function tablizeDiv(cfg) {
     // cfg: div, placeholder, menuid, title, mode, onShow
     var thediv = cfg.div;
@@ -382,7 +397,7 @@
         "</div>"
     );
     mymenu.find("span").text(cfg.title);
-    menu.append(mymenu);
+    styleTabItem(mymenu);
 
     var entry = {
       menuid: cfg.menuid,
@@ -392,10 +407,118 @@
       mymenu: mymenu,
       onShow: cfg.onShow
     };
-    tabs.push(entry);
+    // keep the fixed order (Info, Comments, Related, Chat, List) even when a tab is added late
+    var myIndex = TAB_ORDER.indexOf(cfg.menuid);
+    var before = null;
+    for (var i = 0; i < tabs.length; i++) {
+      if (TAB_ORDER.indexOf(tabs[i].menuid) > myIndex) {
+        before = i;
+        break;
+      }
+    }
+    if (before === null) {
+      menu.append(mymenu);
+      tabs.push(entry);
+    } else {
+      mymenu.insertBefore(tabs[before].mymenu);
+      tabs.splice(before, 0, entry);
+    }
     mymenu.on("click", function () {
       activateTab(cfg.menuid, true);
     });
+  }
+
+  // ---- tabs whose content YouTube renders late (slow start) -------------------------------
+  function queryMeta() {
+    var below = $("#columns").first().find("#primary").first().find("#below");
+    var des = below.find("#top-row").first();
+    var meta = below.find("#bottom-row").first();
+    if (des.length === 0 || meta.length === 0 || des.text().trim().length < 10) return null;
+    return { des: des, meta: meta };
+  }
+
+  function addMetaTab() {
+    if (tabById("meta_menu")) return false;
+    var found = queryMeta();
+    if (!found) return false;
+    desdiv = found.des;
+    metadiv = found.meta;
+    tablizeDiv({
+      div: metadiv,
+      placeholder: $("<div id='meta_holder_old'></div>"),
+      menuid: "meta_menu",
+      title: MENU_TITLES.meta,
+      mode: "swap",
+      onShow: autoExpandMeta
+    });
+    var extra = $("#columns #primary #below").find("div#contents.style-scope.ytd-rich-metadata-row-renderer");
+    if (extra.length) metadiv.append(extra);
+    return true;
+  }
+
+  function addChatTab() {
+    if (tabById("chat_menu")) return false;
+    var found = $("#columns #secondary #chat-container");
+    if (found.length === 0) return false;
+    chatdiv = found;
+    tablizeDiv({
+      div: chatdiv,
+      placeholder: $("<div id='chat_holder_old'></div>"),
+      menuid: "chat_menu",
+      title: MENU_TITLES.chat,
+      mode: "overlay",
+      onShow: autoExpandChat
+    });
+    return true;
+  }
+
+  function addListTab() {
+    if (tabById("list_menu")) return false;
+    var found = $("#columns #playlist");
+    if (found.length !== 1) return false;
+    playlistdiv = found;
+    tablizeDiv({
+      div: playlistdiv,
+      placeholder: $("<div id='playlist_holder_old'></div>"),
+      menuid: "list_menu",
+      title: MENU_TITLES.list,
+      mode: "swap",
+      onShow: autoExpandPlaylist
+    });
+    return true;
+  }
+
+  function ensureLateTabs() {
+    if (!built || !isEnabled() || !isWatchPage() || !menu) return;
+    var added = addMetaTab();
+    added = addChatTab() || added;
+    added = addListTab() || added;
+    if (added) {
+      applyHeights();
+      updateMenu(); // also switches to the default tab once it exists (e.g. Info)
+    }
+  }
+
+  var lateTabsTimer = null;
+  var lateTabsTicks = 0;
+
+  // Polls (cheaply) for ~2 minutes after a video opens, so a slow cold start can't leave tabs missing.
+  function startLateTabsPoll(reset) {
+    if (reset) lateTabsTicks = 0;
+    if (lateTabsTimer) return;
+    lateTabsTimer = setInterval(function () {
+      lateTabsTicks++;
+      if (!built || !isEnabled() || !isWatchPage() || lateTabsTicks > 120) {
+        stopLateTabsPoll();
+        return;
+      }
+      ensureLateTabs();
+    }, 1000);
+  }
+
+  function stopLateTabsPoll() {
+    if (lateTabsTimer) clearInterval(lateTabsTimer);
+    lateTabsTimer = null;
   }
 
   function updateMenu() {
@@ -445,6 +568,7 @@
   }
 
   function discardBuild() {
+    stopLateTabsPoll();
     $("#youtubestyle_menu_bar").remove();
     $("#comments_holder_old, #meta_holder_old, #playlist_holder_old, #chat_holder_old").remove();
     tabs = [];
@@ -471,22 +595,19 @@
     }
 
     initAnchors();
-    var metaReady = !!(desdiv && metadiv);
-    if (!anchorsReady() || (!metaReady && attempts < 4)) {
-      if (attempts < 10) {
+    if (!anchorsReady()) {
+      // a cold browser start can take a long time to render the watch page: keep trying for a minute
+      if (attempts < 60) {
         attempts++;
         scheduleRetry();
-        return;
       }
-      if (!anchorsReady()) return; // give up quietly until the next navigation
+      return;
     }
     attempts = 0;
-    build(metaReady);
+    build();
   }
 
-  function build(metaReady) {
-    var google = S.menu_btn_style === BUTTON_STYLE_GOOGLE;
-
+  function build() {
     sidebardiv.children().each(function () {
       $(this).detach().appendTo(recommendsdiv);
     });
@@ -500,18 +621,7 @@
     built = true;
     userPickedTab = false;
 
-    if (metaReady) {
-      tablizeDiv({
-        div: metadiv,
-        placeholder: $("<div id='meta_holder_old'></div>"),
-        menuid: "meta_menu",
-        title: MENU_TITLES.meta,
-        mode: "swap",
-        onShow: autoExpandMeta
-      });
-      var extra = columnPrimary.find("#below").find("div#contents.style-scope.ytd-rich-metadata-row-renderer");
-      if (extra.length) metadiv.append(extra);
-    }
+    addMetaTab();
 
     tablizeDiv({
       div: commentsdiv,
@@ -530,35 +640,8 @@
       mode: "tab"
     });
 
-    if (chatdiv.length > 0) {
-      tablizeDiv({
-        div: chatdiv,
-        placeholder: $("<div id='chat_holder_old'></div>"),
-        menuid: "chat_menu",
-        title: MENU_TITLES.chat,
-        mode: "overlay",
-        onShow: autoExpandChat
-      });
-    }
-
-    if (playlistdiv.length === 1) {
-      tablizeDiv({
-        div: playlistdiv,
-        placeholder: $("<div id='playlist_holder_old'></div>"),
-        menuid: "list_menu",
-        title: MENU_TITLES.list,
-        mode: "swap",
-        onShow: autoExpandPlaylist
-      });
-    }
-
-    if (google) {
-      menu.find(".menutxt")
-        .removeClass("ystyle-flex")
-        .addClass("ytSpecButtonShapeNextHost ytSpecButtonShapeNextTonal ytSpecButtonShapeNextMono ytSpecButtonShapeNextSizeM");
-    } else {
-      menu.find(".ys_menu").addClass("btnstyle_a");
-    }
+    addChatTab();
+    addListTab();
 
     applySidebarWidth();
     sidebarHeight = computeSidebarHeight();
@@ -572,7 +655,8 @@
       activateTab(wantId);
     }
 
-    // playlist / chat contents often arrive a moment later
+    // Info / Chat / List may not exist yet on a slow start: add them as soon as they do
+    startLateTabsPoll(true);
     setTimeout(updateMenu, 1500);
     setTimeout(updateMenu, 4000);
     nudgeResize(600); // the column widths changed: let YouTube re-fit the player
@@ -1096,6 +1180,7 @@
     if (vidId && vidId !== lastVideoId) {
       lastVideoId = vidId;
       resetLooper();
+      lateTabsTicks = 0; // a new video may get its playlist / description / chat late
     }
     if (changed) {
       lastUrlKey = key;
@@ -1109,6 +1194,8 @@
 
     applyAspect(false);
     ensureLoopButton();
+    ensureLateTabs();
+    if (built && isWatchPage()) startLateTabsPoll(false);
     updateMenu();
 
     if (changed && built) {
