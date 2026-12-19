@@ -12,6 +12,7 @@
     style: STYLE_TIGHT, // enabled out of the box
     default_tab: "2", // 0 info, 1 comments, 2 related, 3 list
     menu_btn_style: "0",
+    menu_gradient: true, // YouTube-style buttons get the same gradient overlay as YouTube's segmented buttons
     shortcuts_enabled: true
   };
   var DEFAULT_TAB_IDS = { "0": "meta_menu", "1": "comments_menu", "2": "recommend_menu", "3": "list_menu" };
@@ -23,6 +24,7 @@
     S.default_tab = String(S.default_tab);
     if (!DEFAULT_TAB_IDS[S.default_tab]) S.default_tab = DEFAULTS.default_tab;
     S.menu_btn_style = String(S.menu_btn_style) === "1" ? "1" : "0";
+    S.menu_gradient = S.menu_gradient !== false;
     S.shortcuts_enabled = S.shortcuts_enabled !== false;
   }
 
@@ -316,19 +318,24 @@
 
   // Same behaviour as the original: the previously focused tab goes Filled -> Tonal,
   // the new one Tonal -> Filled (applied in both button styles, as before).
+  // YouTube's buttons also expose their state through aria-pressed.
   function setFocused(menuid) {
     menu.find(".focused")
       .removeClass("focused")
       .find(".menutxt")
       .removeClass("ytSpecButtonShapeNextFilled")
-      .addClass("ytSpecButtonShapeNextTonal");
+      .addClass("ytSpecButtonShapeNextTonal")
+      .filter("button")
+      .attr("aria-pressed", "false");
     var t = tabById(menuid);
     if (t) {
       t.mymenu
         .addClass("focused")
         .find(".menutxt")
         .removeClass("ytSpecButtonShapeNextTonal")
-        .addClass("ytSpecButtonShapeNextFilled");
+        .addClass("ytSpecButtonShapeNextFilled")
+        .filter("button")
+        .attr("aria-pressed", "true");
     }
   }
 
@@ -370,14 +377,57 @@
     updateMenu();
   }
 
+  // The gradient YouTube draws on its segmented buttons (like / dislike) is a separate overlay element,
+  // <yt-light-shape>, with a "static rim light" and a "static wash light". Same markup here, so YouTube's
+  // own stylesheet draws it; our CSS only positions it over the tab bar.
+  function makeLightShape() {
+    var shape = $(
+      "<yt-light-shape aria-hidden='true' class='contribYtLightShapeHost ystyle-lightshape " +
+        "contribYtLightShapeStaticRimLightTonal contribYtLightShapeStaticRimLight'>" +
+        "<div class='contribYtLightShapeStaticWashLight contribYtLightShapeStaticWashLightTonal'></div>" +
+        "</yt-light-shape>"
+    );
+    shape.css({
+      "--yt-light-wash-opacity": "0",
+      "--yt-light-wash-x": "0px",
+      "--yt-light-wash-y": "0px",
+      "--yt-light-wash-size": "0px"
+    });
+    return shape;
+  }
+
   var TAB_ORDER = ["meta_menu", "comments_menu", "recommend_menu", "chat_menu", "list_menu"];
 
+  // YouTube's own button markup (copied from its segmented like/dislike buttons, see
+  // tests/fixtures/youtube-segmented-buttons.html): same element, same classes, same children,
+  // so YouTube's stylesheet renders the tabs exactly like its own buttons.
+  var YT_BUTTON_CLASSES =
+    "ytSpecButtonShapeNextHost ytSpecButtonShapeNextTonal ytSpecButtonShapeNextMono ytSpecButtonShapeNextSizeM " +
+    "ytSpecButtonShapeNextEnableBackdropFilterExperiment ytSpecButtonShapeNextMainstageIconSize " +
+    "ytSpecButtonShapeNextMainstagePadding";
+
+  function buildYouTubeButton(menuid, title) {
+    var btn = $('<button type="button" tabindex="-1" aria-pressed="false"></button>');
+    btn.addClass("nobr menutxt " + menuid + " " + YT_BUTTON_CLASSES);
+    var text = $('<div class="ytSpecButtonShapeNextButtonTextContent ytSpecButtonShapeNextElevatedContent"></div>');
+    text.attr("id", menuid).text(title);
+    var feedback = $(
+      '<yt-touch-feedback-shape aria-hidden="true" class="ytSpecTouchFeedbackShapeHost ytSpecTouchFeedbackShapeTouchResponse">' +
+        '<div class="ytSpecTouchFeedbackShapeStroke"></div><div class="ytSpecTouchFeedbackShapeFill"></div>' +
+        "</yt-touch-feedback-shape>"
+    );
+    btn.append(text, feedback);
+    // keep keyboard focus on the player: otherwise Space would "click" the tab instead of pausing the video
+    btn.on("mousedown", function (e) {
+      e.preventDefault();
+    });
+    return btn;
+  }
+
   // Button look, applied per tab so tabs that appear later (Info, Chat, List) match the others.
-  function styleTabItem(mymenu) {
+  function styleTabItem(mymenu, menuid, title) {
     if (S.menu_btn_style === BUTTON_STYLE_GOOGLE) {
-      mymenu.find(".menutxt")
-        .removeClass("ystyle-flex")
-        .addClass("ytSpecButtonShapeNextHost ytSpecButtonShapeNextTonal ytSpecButtonShapeNextMono ytSpecButtonShapeNextSizeM");
+      mymenu.find(".menutxt").replaceWith(buildYouTubeButton(menuid, title));
     } else {
       mymenu.addClass("btnstyle_a");
     }
@@ -397,7 +447,7 @@
         "</div>"
     );
     mymenu.find("span").text(cfg.title);
-    styleTabItem(mymenu);
+    styleTabItem(mymenu, cfg.menuid, cfg.title);
 
     var entry = {
       menuid: cfg.menuid,
@@ -617,6 +667,7 @@
     menu = $('<div id="youtubestyle_menu_bar" class="ystyle-menu ystyle-theme-a000 title style-cope yt-simple-endpoint ystyle-flex"></div>');
     sidebardiv.prepend(menu);
     $("<br>").insertAfter(menu);
+    if (S.menu_btn_style === BUTTON_STYLE_GOOGLE && S.menu_gradient) menu.append(makeLightShape());
     tabs = [];
     built = true;
     userPickedTab = false;
@@ -1265,7 +1316,7 @@
       if (changes.style) {
         if (isEnabled()) onNavigate();
         else recover();
-      } else if (changes.menu_btn_style && isEnabled() && built) {
+      } else if ((changes.menu_btn_style || changes.menu_gradient) && isEnabled() && built) {
         recover(); // rebuild so the new button style applies without a refresh
         tightStyle();
       }

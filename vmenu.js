@@ -3,12 +3,13 @@
 (function () {
   "use strict";
 
-  var DEFAULTS = { style: 11, default_tab: "2", menu_btn_style: "0", shortcuts_enabled: true };
+  var DEFAULTS = { style: 11, default_tab: "2", menu_btn_style: "0", menu_gradient: true, shortcuts_enabled: true };
   var STYLE_ORIG = 10;
   var STYLE_TIGHT = 11;
 
   var sidebarSwitch = document.getElementById("toggleswitcher");
   var shortcutSwitch = document.getElementById("shortcutswitcher");
+  var gradientSwitch = document.getElementById("gradientswitcher");
 
   function checkRadio(name, value) {
     var el = document.querySelector('input[name="' + name + '"][value="' + value + '"]');
@@ -20,6 +21,8 @@
     s = s || DEFAULTS;
     sidebarSwitch.checked = Number(s.style) !== STYLE_ORIG;
     shortcutSwitch.checked = s.shortcuts_enabled !== false;
+    gradientSwitch.checked = s.menu_gradient !== false;
+    gradientSwitch.disabled = String(s.menu_btn_style) === "1"; // only applies to the YouTube button style
     checkRadio("default_tab", String(s.default_tab));
     checkRadio("menu_btn_style", String(s.menu_btn_style));
   });
@@ -32,6 +35,10 @@
     chrome.storage.local.set({ shortcuts_enabled: shortcutSwitch.checked });
   });
 
+  gradientSwitch.addEventListener("change", function () {
+    chrome.storage.local.set({ menu_gradient: gradientSwitch.checked });
+  });
+
   ["default_tab", "menu_btn_style"].forEach(function (name) {
     document.querySelectorAll('input[name="' + name + '"]').forEach(function (input) {
       input.addEventListener("change", function () {
@@ -39,6 +46,7 @@
         var update = {};
         update[name] = input.value;
         chrome.storage.local.set(update);
+        if (name === "menu_btn_style") gradientSwitch.disabled = input.value === "1";
       });
     });
   });
