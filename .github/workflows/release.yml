@@ -1,17 +1,56 @@
+# ---------------------------------------------------------------------------
+# HOW THIS RELEASE WORKFLOW WORKS
+#
+# Save as: .github/workflows/release.yml
+#
+# RELEASE (one of these):
+#   a) git tag v4.5.2 && git push origin v4.5.2
+#   b) GitHub -> Actions -> Release -> Run workflow -> type the version (4.5.2)
+#      (this one also commits the version bump and creates the tag for you)
+#
+# WHAT HAPPENS:
+#   1. Version is written into manifest.json and manifest.chrome.json.
+#   2. Chrome zip and Firefox folder are built.
+#   3. Firefox build is submitted to addons.mozilla.org (listed channel) for review.
+#   4. GitHub release is created with the Chrome zip.
+#   5. The run checks AMO every minute (up to 30 min). When Mozilla approves the
+#      version, the signed .xpi is downloaded and attached to the GitHub release.
+#
+# IF APPROVAL TAKES LONGER THAN 30 MINUTES:
+#   The run still finishes normally. When AMO shows "Approved", run
+#   Actions -> Release -> Run workflow, tick "only_attach", leave version empty.
+#   The .xpi is then attached to any recent release that is missing one.
+#
+# NOTES:
+#   - Each version number can be used once on AMO. Always use a new version.
+#   - Needs repo secrets AMO_JWT_ISSUER and AMO_JWT_SECRET
+#     (Settings -> Secrets and variables -> Actions).
+#   - The add-on must already exist on AMO (first upload done by hand).
+#   - Chrome Web Store upload is manual: take the zip from the GitHub release.
+# ---------------------------------------------------------------------------
 name: Release
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
     inputs:
       version:
-        description: "Version, e.g. 4.5.0"
-        required: true
-  push:
-    tags: ["v*"]
+        description: "Version, e.g. 1.1.0 (leave empty if only attaching the XPI)"
+        required: false
+      only_attach:
+        description: "Only attach the approved Firefox XPI to existing releases"
+        type: boolean
+        default: false
 permissions:
   contents: write
 jobs:
   release:
+    if: inputs.only_attach != true
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
 
@@ -42,12 +81,11 @@ jobs:
           cp -r $FILES manifest.json dist/firefox/
           cp -r $FILES dist/chrome/ && cp manifest.chrome.json dist/chrome/manifest.json
           (cd dist/chrome && zip -qr ../youtube-sidebar-chrome-$VER.zip .)
-          (cd dist/firefox && zip -qr ../youtube-sidebar-firefox-$VER.zip .)
 
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
 
-      - name: Submit to Firefox Add-ons (listed)
+      - name: Submit to Firefox Add-ons (listed, goes to review)
         run: |
           npx --yes web-ext sign --source-dir dist/firefox --channel listed \
             --api-key "${{ secrets.AMO_JWT_ISSUER }}" --api-secret "${{ secrets.AMO_JWT_SECRET }}"
@@ -57,6 +95,40 @@ jobs:
         with:
           tag_name: v${{ env.VER }}
           generate_release_notes: true
-          files: |
-            dist/youtube-sidebar-firefox-*.zip
-            dist/youtube-sidebar-chrome-*.zip
+          files: dist/youtube-sidebar-chrome-*.zip
+
+      - name: Wait for AMO approval, then attach the signed XPI
+        continue-on-error: true
+        run: |
+          GUID="youtubesidebar-fork@ughafoor.com"
+          for i in $(seq 1 30); do
+            URL=$(curl -s "https://addons.mozilla.org/api/v5/addons/addon/$GUID/versions/?page_size=50" \
+              | jq -r --arg v "$VER" '.results[] | select(.version==$v) | .file.url' | head -1)
+            if [ -n "$URL" ]; then
+              curl -sL -o "youtube-sidebar-firefox-$VER.xpi" "$URL"
+              gh release upload "v$VER" "youtube-sidebar-firefox-$VER.xpi"
+              exit 0
+            fi
+            sleep 60
+          done
+          echo "Not approved within 30 minutes. Run this workflow with only_attach ticked after approval."
+
+  attach-xpi:
+    if: inputs.only_attach == true
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Attach approved XPIs to releases
+        run: |
+          GUID="youtubesidebar-fork@ughafoor.com"
+          for TAG in $(gh release list --limit 5 --json tagName -q '.[].tagName'); do
+            VER="${TAG#v}"
+            if gh release view "$TAG" --json assets -q '.assets[].name' | grep -q '\.xpi$'; then continue; fi
+            URL=$(curl -s "https://addons.mozilla.org/api/v5/addons/addon/$GUID/versions/?page_size=50" \
+              | jq -r --arg v "$VER" '.results[] | select(.version==$v) | .file.url' | head -1)
+            [ -z "$URL" ] && continue
+            curl -sL -o "youtube-sidebar-firefox-$VER.xpi" "$URL"
+            gh release upload "$TAG" "youtube-sidebar-firefox-$VER.xpi"
+          done
