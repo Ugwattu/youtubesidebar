@@ -612,6 +612,62 @@
     }
   }
 
+  // ---- keep the layout in order -----------------------------------------------------
+  // When a new video loads, YouTube re-inserts / re-shows its playlist and live-chat blocks, often
+  // above our tab bar (so the bar ends up at the bottom). Put everything back where it belongs.
+  var reconcileQueued = false;
+  function reconcileLayout() {
+    if (!built || !menu || !isEnabled() || !isWatchPage() || !inDom(menu)) return;
+    var moved = false;
+    var host = menu.parent();
+    if (host.length && host.children().first()[0] !== menu[0]) {
+      host.prepend(menu);
+      moved = true;
+    }
+    var br = menu.next("#ystyle-menu-br");
+    if (br.length === 0) {
+      $("#ystyle-menu-br").remove();
+      $("<br id='ystyle-menu-br'>").insertAfter(menu);
+    } else if (br[0] !== menu[0].nextSibling) {
+      br.insertAfter(menu);
+    }
+    var cur = tabById(currentTab);
+    if (cur && cur.mode === "swap" && cur.div.parent()[0] !== sidebardiv[0]) {
+      showOnly(currentTab); // the open playlist / info block was moved back by YouTube
+      moved = true;
+    }
+    tabs.forEach(function (t) {
+      if (t.menuid === currentTab || isTempTab(t) || t.mode === "tab") return;
+      // inactive playlist / info / chat blocks that YouTube made visible again
+      if (t.div.css("display") !== "none") {
+        t.div.css("display", "none");
+        moved = true;
+      }
+    });
+    if (cur && cur.mode === "overlay") layoutChat();
+    if (moved) applyHeights();
+  }
+
+  function scheduleReconcile() {
+    if (reconcileQueued) return;
+    reconcileQueued = true;
+    requestAnimationFrame(function () {
+      reconcileQueued = false;
+      reconcileLayout();
+    });
+  }
+
+  var layoutObserver = null;
+  var layoutObserved = null;
+  function watchLayout() {
+    var host = menu && menu.parent();
+    if (!host || !host.length || layoutObserved === host[0]) return;
+    if (layoutObserver) layoutObserver.disconnect();
+    layoutObserved = host[0];
+    layoutObserver = new MutationObserver(scheduleReconcile);
+    layoutObserver.observe(host[0], { childList: true }); // direct children only: cheap
+  }
+
   // ---- temporary tabs: YouTube's own panels, docked into the sidebar -------------------
   // Nothing is opened for you. When YOU open one of YouTube's panels (chapters / "In this video",
   // transcript, Ask ...), it is moved into the sidebar as a temporary tab, so it no longer pushes the
@@ -958,6 +1014,7 @@
     setTimeout(updateMenu, 1500);
     setTimeout(updateMenu, 4000);
     nudgeResize(600); // the column widths changed: let YouTube re-fit the player
+    watchLayout();
   }
 
   function recover() {
@@ -1558,6 +1615,8 @@
     updateMenu();
 
     watchPanels();
+    reconcileLayout();
+    [400, 1500, 4000].forEach(function (d) { setTimeout(reconcileLayout, d); });
     if (changed && built) {
       if (currentTab === "meta_menu") autoExpandMeta();
       var cur = tabById(currentTab);
@@ -1650,6 +1709,10 @@
     });
 
     applyShorts();
+    setInterval(function () {
+      watchLayout();
+      reconcileLayout();
+    }, 600);
 
     onNavigate();
   }
