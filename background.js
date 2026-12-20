@@ -46,4 +46,14 @@
   } catch (e) {
     /* ignore */
   }
+
+  // First install: open the welcome page once. Updates and browser restarts never reopen it.
+  chrome.runtime.onInstalled.addListener(function (details) {
+    if (!details || details.reason !== "install") return;
+    try {
+      chrome.tabs.create({ url: chrome.runtime.getURL("onboarding.html") });
+    } catch (e) {
+      /* ignore */
+    }
+  });
 })();

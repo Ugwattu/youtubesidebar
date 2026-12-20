@@ -293,3 +293,28 @@ html.ystyle-hide-shorts yt-tab-shape[tab-title="Shorts"],
 html.ystyle-hide-shorts yt-chip-cloud-chip-renderer:has(a[title="Shorts"]) {
   display: none !important;
 }
+
+/* ===== tab labels: text, icon, or both (setting "tab_display") ===== */
+#youtubestyle_menu_bar .ystyle-labelhost {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+#youtubestyle_menu_bar .ystyle-tablabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#youtubestyle_menu_bar .ystyle-tabicon {
+  flex: none;
+  width: 1.3em;
+  height: 1.3em;
+  pointer-events: none;
+}
+#youtubestyle_menu_bar.ystyle-many .ystyle-labelhost {
+  gap: 4px;
+}

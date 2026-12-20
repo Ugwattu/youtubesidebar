@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Welcome to YouTube Sidebar</title>
+<meta name="color-scheme" content="light dark">
+<style>
+:root{ --bg:#f6f7f9; --fg:#222; --card:#fff; --border:#e2e4e8; --accent:#1a73e8; --on-accent:#fff; --muted:#666; --off:#c8c8c8; --soft:#eef3fd; }
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#141414; --fg:#eee; --card:#1f1f1f; --border:#333; --accent:#8ab4f8; --on-accent:#111; --muted:#aaa; --off:#555; --soft:#223049; }
+}
+*{ box-sizing:border-box; margin:0; padding:0; }
+body{ min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px;
+  font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--bg); color:var(--fg); line-height:1.5; }
+.wrap{ width:100%; max-width:560px; }
+.card{ background:var(--card); border:1px solid var(--border); border-radius:14px; padding:28px; }
+.logo{ display:flex; align-items:center; gap:10px; margin-bottom:18px; font-weight:600; }
+.logo img{ width:32px; height:32px; }
+h1{ font-size:24px; margin-bottom:8px; }
+p.lead{ color:var(--muted); margin-bottom:18px; }
+.step{ display:none; }
+.step.on{ display:block; }
+.bar{ display:flex; border:1px solid var(--border); border-radius:10px; overflow:hidden; margin:16px 0; }
+.tab{ flex:1; display:flex; align-items:center; justify-content:center; gap:6px; padding:11px 4px; font-size:14px; border-right:1px solid var(--border); min-width:0; }
+.tab:last-child{ border-right:0; }
+.tab.sel{ background:var(--accent); color:var(--on-accent); }
+.tab svg, .tabicon{ width:18px; height:18px; flex:none; }
+.group{ margin:16px 0; }
+.group-title{ font-size:14px; font-weight:600; margin-bottom:8px; }
+.choices{ display:flex; gap:8px; flex-wrap:wrap; }
+.choice{ flex:1; min-width:90px; }
+.choice input{ position:absolute; opacity:0; }
+.choice span{ display:block; text-align:center; padding:9px 10px; border:1px solid var(--border); border-radius:10px; cursor:pointer; font-size:14px; }
+.choice input:checked + span{ border-color:var(--accent); background:var(--soft); font-weight:600; }
+.choice input:focus-visible + span{ outline:2px solid var(--accent); outline-offset:2px; }
+.row{ display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 0; border-top:1px solid var(--border); }
+.row:first-of-type{ border-top:0; }
+.row small{ display:block; color:var(--muted); font-size:12px; }
+.switch{ position:relative; width:44px; height:24px; flex:none; }
+.switch input{ opacity:0; width:0; height:0; }
+.slider{ position:absolute; inset:0; background:var(--off); border-radius:24px; transition:.2s; cursor:pointer; }
+.slider:before{ content:""; position:absolute; width:18px; height:18px; left:3px; top:3px; background:#fff; border-radius:50%; transition:.2s; }
+input:checked + .slider{ background:var(--accent); }
+input:checked + .slider:before{ transform:translateX(20px); }
+input:focus-visible + .slider{ outline:2px solid var(--accent); outline-offset:2px; }
+ul.tips{ margin:0 0 6px 18px; color:var(--fg); }
+ul.tips li{ margin-bottom:6px; }
+kbd{ display:inline-block; min-width:18px; padding:0 5px; border-radius:4px; text-align:center; font:600 12px/18px monospace; background:var(--border); }
+.nav{ display:flex; justify-content:space-between; align-items:center; margin-top:22px; gap:8px; }
+.dots{ display:flex; gap:6px; }
+.dot{ width:8px; height:8px; border-radius:50%; background:var(--off); }
+.dot.on{ background:var(--accent); }
+button{ font:inherit; font-size:14px; padding:9px 18px; border-radius:10px; border:1px solid var(--border); background:transparent; color:var(--fg); cursor:pointer; }
+button.primary{ background:var(--accent); color:var(--on-accent); border-color:var(--accent); font-weight:600; }
+button.link{ border:0; color:var(--muted); padding:9px 6px; }
+button:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <div class="logo"><img src="images/youtubesidebar48.png" alt=""><span>YouTube Sidebar</span></div>
+
+    <section class="step on" data-step="0">
+      <h1>Welcome</h1>
+      <p class="lead">Watch and read at the same time. The description, comments, related videos, playlist and live chat move into a tabbed sidebar next to the video.</p>
+      <div class="bar" id="introbar" aria-hidden="true"></div>
+      <ul class="tips">
+        <li>Open any YouTube video and the tabs appear above the sidebar.</li>
+        <li>Nothing is collected or sent anywhere. Settings stay in your browser.</li>
+      </ul>
+    </section>
+
+    <section class="step" data-step="1">
+      <h1>How should tabs look?</h1>
+      <p class="lead">Pick what the tab buttons show. You can change this later from the extension popup.</p>
+      <div class="bar" id="prevbar" aria-label="Preview of the tab bar"></div>
+      <div class="group">
+        <div class="group-title">Tab display</div>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="tab_display" value="text"><span>Text</span></label>
+          <label class="choice"><input type="radio" name="tab_display" value="icon"><span>Icon</span></label>
+          <label class="choice"><input type="radio" name="tab_display" value="both"><span>Icon + text</span></label>
+        </div>
+      </div>
+      <div class="group">
+        <div class="group-title">Tab that opens first</div>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="default_tab" value="0"><span>Info</span></label>
+          <label class="choice"><input type="radio" name="default_tab" value="1"><span>Comments</span></label>
+          <label class="choice"><input type="radio" name="default_tab" value="2"><span>Related</span></label>
+          <label class="choice"><input type="radio" name="default_tab" value="3"><span>List</span></label>
+        </div>
+      </div>
+    </section>
+
+    <section class="step" data-step="2">
+      <h1>A few preferences</h1>
+      <p class="lead">All of these can be changed any time from the popup.</p>
+      <div class="row">
+        <div>Keyboard shortcuts<small>Plain keys only, for example <kbd>]</kbd> / <kbd>[</kbd> to switch tabs.</small></div>
+        <label class="switch"><input type="checkbox" id="shortcuts" aria-label="Keyboard shortcuts"><span class="slider"></span></label>
+      </div>
+      <div class="row">
+        <div>Hide YouTube Shorts<small>Removes Shorts from the menu, Home, search and channels.</small></div>
+        <label class="switch"><input type="checkbox" id="shorts" aria-label="Hide YouTube Shorts"><span class="slider"></span></label>
+      </div>
+      <div class="group">
+        <div class="group-title">Button style</div>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="menu_btn_style" value="0"><span>YouTube</span></label>
+          <label class="choice"><input type="radio" name="menu_btn_style" value="1"><span>Simple</span></label>
+        </div>
+      </div>
+    </section>
+
+    <section class="step" data-step="3">
+      <h1>You're all set</h1>
+      <p class="lead">Open a video to try it out.</p>
+      <ul class="tips">
+        <li>Click the extension icon in the toolbar for settings. Pin it from the puzzle-piece menu to keep it in reach.</li>
+        <li>Chat appears on live streams and premieres. List appears when you play a playlist.</li>
+        <li>YouTube panels such as the transcript dock into the sidebar as a temporary tab.</li>
+        <li>The A-B loop button sits in the player controls.</li>
+      </ul>
+    </section>
+
+    <div class="nav">
+      <button class="link" id="skip">Skip</button>
+      <div class="dots" id="dots" aria-hidden="true"></div>
+      <div>
+        <button id="back">Back</button>
+        <button class="primary" id="next">Next</button>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="icons.js"></script>
+<script src="onboarding.js"></script>
+</body>
+</html>

@@ -3,7 +3,7 @@
 (function () {
   "use strict";
 
-  var DEFAULTS = { style: 11, default_tab: "2", menu_btn_style: "0", menu_gradient: true, shortcuts_enabled: true, hide_shorts: false, scroll_mode: "smooth" };
+  var DEFAULTS = { style: 11, default_tab: "2", menu_btn_style: "0", menu_gradient: true, shortcuts_enabled: true, hide_shorts: false, scroll_mode: "smooth", tab_display: "both" };
   var STYLE_ORIG = 10;
   var STYLE_TIGHT = 11;
 
@@ -26,6 +26,7 @@
     gradientSwitch.disabled = String(s.menu_btn_style) === "1"; // only applies to the YouTube button style
     shortsSwitch.checked = s.hide_shorts === true;
     checkRadio("scroll_mode", s.scroll_mode === "normal" ? "normal" : "smooth");
+    checkRadio("tab_display", s.tab_display === "text" || s.tab_display === "icon" ? s.tab_display : "both");
     checkRadio("default_tab", String(s.default_tab));
     checkRadio("menu_btn_style", String(s.menu_btn_style));
   });
@@ -46,7 +47,7 @@
     chrome.storage.local.set({ menu_gradient: gradientSwitch.checked });
   });
 
-  ["default_tab", "menu_btn_style", "scroll_mode"].forEach(function (name) {
+  ["default_tab", "menu_btn_style", "scroll_mode", "tab_display"].forEach(function (name) {
     document.querySelectorAll('input[name="' + name + '"]').forEach(function (input) {
       input.addEventListener("change", function () {
         if (!input.checked) return;
@@ -56,5 +57,11 @@
         if (name === "menu_btn_style") gradientSwitch.disabled = input.value === "1";
       });
     });
+  });
+
+  document.getElementById("tourlink").addEventListener("click", function (e) {
+    e.preventDefault();
+    chrome.tabs.create({ url: chrome.runtime.getURL("onboarding.html") });
+    window.close();
   });
 })();

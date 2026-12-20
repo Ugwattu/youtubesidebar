@@ -15,7 +15,8 @@
     menu_gradient: true, // YouTube-style buttons get the same gradient overlay as YouTube's segmented buttons
     shortcuts_enabled: true,
     hide_shorts: false, // hide YouTube Shorts everywhere (button in the YouTube header + popup switch)
-    scroll_mode: "smooth" // keyboard tab scrolling: "smooth" or "normal" (instant)
+    scroll_mode: "smooth", // keyboard tab scrolling: "smooth" or "normal" (instant)
+    tab_display: "both" // tab buttons show "text", an "icon", or "both"
   };
   var DEFAULT_TAB_IDS = { "0": "meta_menu", "1": "comments_menu", "2": "recommend_menu", "3": "list_menu" };
   var MENU_TITLES = { comments: "Comments", related: "Related", meta: "Info", chat: "Chat", list: "List" };
@@ -30,6 +31,7 @@
     S.shortcuts_enabled = S.shortcuts_enabled !== false;
     S.hide_shorts = S.hide_shorts === true;
     S.scroll_mode = S.scroll_mode === "normal" ? "normal" : "smooth";
+    S.tab_display = S.tab_display === "text" || S.tab_display === "icon" ? S.tab_display : "both";
   }
 
   function isEnabled() {
@@ -426,11 +428,33 @@
     "ytSpecButtonShapeNextEnableBackdropFilterExperiment ytSpecButtonShapeNextMainstageIconSize " +
     "ytSpecButtonShapeNextMainstagePadding";
 
+  // Fills a tab's label element with text, an icon, or both (setting "tab_display").
+  // Tabs without an icon (docked YouTube panels) always show their text.
+  function renderLabel(el, menuid, title) {
+    var mode = S.tab_display;
+    var icon = YSB_ICON_SVG(menuid);
+    if (!icon) mode = "text";
+    el.addClass("ystyle-labelhost").empty();
+    if (mode !== "text") el.append($(icon));
+    if (mode !== "icon") el.append($("<span class='ystyle-tablabel'></span>").text(title));
+    el.toggleClass("ystyle-iconly", mode === "icon");
+    el.closest(".ys_menu").attr({ title: title, "aria-label": title });
+  }
+
+  // Re-draws every tab label in place (used when the setting changes, no rebuild needed).
+  function relabelTabs() {
+    tabs.forEach(function (t) {
+      var host = t.mymenu.find(".ystyle-labelhost").first();
+      if (host.length) renderLabel(host, t.menuid, t.title);
+    });
+  }
+
   function buildYouTubeButton(menuid, title) {
     var btn = $('<button type="button" tabindex="-1" aria-pressed="false"></button>');
     btn.addClass("nobr menutxt " + menuid + " " + YT_BUTTON_CLASSES);
     var text = $('<div class="ytSpecButtonShapeNextButtonTextContent ytSpecButtonShapeNextElevatedContent"></div>');
-    text.attr("id", menuid).text(title);
+    text.attr("id", menuid);
+    renderLabel(text, menuid, title);
     var feedback = $(
       '<yt-touch-feedback-shape aria-hidden="true" class="ytSpecTouchFeedbackShapeHost ytSpecTouchFeedbackShapeTouchResponse">' +
         '<div class="ytSpecTouchFeedbackShapeStroke"></div><div class="ytSpecTouchFeedbackShapeFill"></div>' +
@@ -450,6 +474,7 @@
       mymenu.find(".menutxt").replaceWith(buildYouTubeButton(menuid, title));
     } else {
       mymenu.addClass("btnstyle_a");
+      renderLabel(mymenu.find("span").first(), menuid, title);
     }
   }
 
@@ -466,11 +491,12 @@
         "<div class='nobr menutxt ystyle-flex " + cfg.menuid + "'><span href='javascript:;' id='" + cfg.menuid + "'></span></div>" +
         "</div>"
     );
-    mymenu.find("span").text(cfg.title);
     styleTabItem(mymenu, cfg.menuid, cfg.title);
+    mymenu.attr({ title: cfg.title, "aria-label": cfg.title });
 
     var entry = {
       menuid: cfg.menuid,
+      title: cfg.title,
       div: thediv,
       mode: cfg.mode,
       placeholder: cfg.placeholder,
@@ -1699,6 +1725,7 @@
       if (!touched) return;
       normalizeSettings();
       if (changes.hide_shorts) applyShorts();
+      if (changes.tab_display && built) relabelTabs();
       if (changes.style) {
         if (isEnabled()) onNavigate();
         else recover();

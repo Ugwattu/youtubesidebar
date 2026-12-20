@@ -2,7 +2,7 @@
   "manifest_version": 2,
   "name": "YouTube Sidebar",
   "short_name": "YouTube Sidebar",
-  "version": "4.4.1",
+  "version": "4.5.0",
   "description": "Fork of youstyle - Info, Comments, Related, Chapters, Transcript, Ask, Playlist and Chat in a sidebar, plus keyboard shortcuts.",
   "browser_specific_settings": {
     "gecko": {
@@ -42,6 +42,7 @@
       ],
       "js": [
         "jquery.min.js",
+        "icons.js",
         "chrome.js",
         "shortcuts.js"
       ],
