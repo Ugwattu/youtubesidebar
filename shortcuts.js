@@ -5,7 +5,8 @@
 //     so every browser shortcut (Ctrl+T, Alt+Left, Ctrl+Shift+..., F-keys) is untouched.
 //   * Never fires while typing (inputs, textareas, contenteditable, search box).
 //   * Uses keys YouTube and Firefox don't use. Not used: / and ' (Firefox quick find),
-//     k j l f m c t i o w 0-9 , . < > (YouTube player keys).
+//     k j l f m c t i o w 0-9 , . < > arrows space (YouTube player keys). Seek (left/right),
+//     volume (up/down) and mute (m) are therefore left to YouTube on purpose.
 //   * Navigation is a two-step "leader" sequence: press G, then a letter.
 //   * The whole feature can be switched off from the toolbar popup.
 (function () {
@@ -141,12 +142,29 @@
     return true;
   }
 
+  // Esc inside YouTube's search box leaves it, so the player keys work again.
+  function isSearchBox(e) {
+    var t = (typeof e.composedPath === "function" && e.composedPath()[0]) || e.target;
+    return !!(t && t.nodeType === 1 && t.tagName === "INPUT" &&
+      (t.id === "search" || t.name === "search_query"));
+  }
+
   // ---- key handling ---------------------------------------------------------
   function onKeyDown(e) {
     if (!enabled) return;
     if (MODIFIER_KEYS.indexOf(e.key) !== -1) return;
 
-    if (hasModifier(e) || e.isComposing || e.repeat || isTyping(e)) {
+    if (e.key === "Escape" && !hasModifier(e) && !e.isComposing && isSearchBox(e)) {
+      var box = (typeof e.composedPath === "function" && e.composedPath()[0]) || e.target;
+      // after YouTube has handled the key (it closes the suggestions), drop focus
+      setTimeout(function () {
+        if (box && typeof box.blur === "function") box.blur();
+      }, 0);
+      return;
+    }
+
+    var isScrollKey = !hasModifier(e) && (e.key === "d" || e.key === "u"); // holding the key keeps scrolling
+    if (hasModifier(e) || e.isComposing || (e.repeat && !isScrollKey) || isTyping(e)) {
       if (leaderActive) cancelLeader();
       return;
     }
@@ -179,12 +197,31 @@
       return;
     }
 
-    if (key === "\\") {
+    if (key === "\\" || key === "r") {
       var loopBtn = document.getElementById("autoloopone");
       if (loopBtn) {
         swallow(e);
         loopBtn.click();
       }
+      return;
+    }
+
+    var ys = window.YS;
+    if (!ys) return;
+
+    // A-B loop range: A = loop start at the current time, B = loop end, X = clear the range
+    if (key === "a" || key === "b") {
+      if (ys.loopMark && ys.loopMark(key)) swallow(e);
+      return;
+    }
+    if (key === "x") {
+      if (ys.loopClear && ys.loopClear()) swallow(e);
+      return;
+    }
+
+    // scroll the open sidebar tab (smooth or instant: popup setting)
+    if (key === "d" || key === "u") {
+      if (ys.scrollTab && ys.scrollTab(key === "d" ? 1 : -1)) swallow(e);
     }
   }
 

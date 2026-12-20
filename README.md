@@ -12,6 +12,11 @@ Works in **Firefox** (140+) and **Chrome / Edge / Brave** from one shared codeba
   Pick which tab opens by default.
 - **No page scrolling on video pages**, so the video and the sidebar always fit the window. Every other YouTube page
   (Home, Search, Channels...) scrolls normally.
+- **Temporary tabs:** nothing is opened for you. When you open one of YouTube's own panels (chapters / "In this video",
+  transcript with its search box, Ask / Gemini), it is docked into the sidebar as an extra tab instead of pushing the tab
+  bar down. The tab disappears when you close the panel or pick a normal tab.
+- **Hide Shorts:** a switch in the extension popup removes Shorts from the menu, Home, search, channels and related
+  videos.
 - **A-B loop:** a loop button in the player controls and two draggable markers on the progress bar.
 - **Keyboard shortcuts** for navigating YouTube (can be switched off).
 - **Tall / 4:3 video handling:** such videos are limited to 75% of the window height so controls stay visible.
@@ -69,8 +74,11 @@ Turn them on or off with the **Keyboard shortcuts** switch in the popup (on by d
 | `G` then `U` | You |
 | `G` then `Q` | Focus the search box |
 | `]` / `[` | Next / previous sidebar tab |
-| `\` | Toggle the A-B loop |
-| `Esc` | Cancel a pending `G` |
+| `\` or `R` | Loop on / off |
+| `A` / `B` | Set the loop start / end to the current time (turns the loop on) |
+| `X` | Clear the A-B range |
+| `D` / `U` | Scroll the open sidebar tab down / up (hold to keep scrolling) |
+| `Esc` | Leave the search box; also cancels a pending `G` |
 
 After you press `G`, a small hint lists the follow-up keys for 1.5 seconds.
 
@@ -79,7 +87,8 @@ They are built not to collide with anything:
   Ctrl+T or Alt+Left are never touched.
 - **Never while typing** in a text field, the search box or any editable element.
 - **Avoids** `/` and `'` (Firefox quick find) and every key the YouTube player uses (`k j l f m c t i o w`, digits,
-  `, . < >`, arrows, space).
+  `, . < >`, arrows, space). Seeking with the arrow keys, volume with up/down and mute with `M` are YouTube's own and
+  are deliberately not duplicated.
 - While a `G` sequence is pending, the next key is captured so YouTube does not also act on it
   (`G` then `L` opens Liked videos and does not also seek forward).
 
@@ -91,6 +100,8 @@ They are built not to collide with anything:
 | Keyboard shortcuts | popup | on |
 | Default tab (Info / Comments / Related / List) | popup | Related |
 | Button style (YouTube / Simple) | popup | YouTube |
+| Hide YouTube Shorts | popup | off |
+| Keyboard tab scrolling (Smooth / Normal) | popup | Smooth |
 
 Settings are stored with `storage.local`. Values from versions before 4.0 (which used the page's `localStorage`) are
 migrated once automatically.

@@ -13,7 +13,9 @@
     default_tab: "2", // 0 info, 1 comments, 2 related, 3 list
     menu_btn_style: "0",
     menu_gradient: true, // YouTube-style buttons get the same gradient overlay as YouTube's segmented buttons
-    shortcuts_enabled: true
+    shortcuts_enabled: true,
+    hide_shorts: false, // hide YouTube Shorts everywhere (button in the YouTube header + popup switch)
+    scroll_mode: "smooth" // keyboard tab scrolling: "smooth" or "normal" (instant)
   };
   var DEFAULT_TAB_IDS = { "0": "meta_menu", "1": "comments_menu", "2": "recommend_menu", "3": "list_menu" };
   var MENU_TITLES = { comments: "Comments", related: "Related", meta: "Info", chat: "Chat", list: "List" };
@@ -26,6 +28,8 @@
     S.menu_btn_style = String(S.menu_btn_style) === "1" ? "1" : "0";
     S.menu_gradient = S.menu_gradient !== false;
     S.shortcuts_enabled = S.shortcuts_enabled !== false;
+    S.hide_shorts = S.hide_shorts === true;
+    S.scroll_mode = S.scroll_mode === "normal" ? "normal" : "smooth";
   }
 
   function isEnabled() {
@@ -187,6 +191,7 @@
     });
     if (playlistdiv.length) playlistdiv.css("--ytd-watch-flexy-panel-max-height", h);
     layoutChat();
+    layoutDocks();
   }
 
   function applySidebarWidth() {
@@ -208,15 +213,14 @@
   var CHAT_INNER = "iframe, #chatframe, ytd-live-chat-frame, #framework-container";
   var CHAT_INNER_PROPS = ["width", "height", "margin", "padding", "display"];
 
-  function layoutChat() {
-    var t = tabById("chat_menu");
-    if (!t || currentTab !== "chat_menu" || !menu) return;
-    var menuHeight = menu.outerHeight() || 45;
+  // Pins `div` over the sidebar area below the tab bar (used by the live chat and the Ask panel).
+  function applyOverlay(div, chatInner) {
+    var menuBottom = menu[0].getBoundingClientRect().bottom - columnSecondary[0].getBoundingClientRect().top;
     columnSecondary.css("position", "relative");
-    t.div.each(function () {
+    div.each(function () {
       var s = this.style;
       s.setProperty("position", "absolute", "important");
-      s.setProperty("top", menuHeight + 20 + "px", "important");
+      s.setProperty("top", Math.round(menuBottom) + 14 + "px", "important");
       s.setProperty("left", "5px", "important");
       s.setProperty("width", "calc(100% - 10px)", "important");
       s.setProperty("height", sidebarHeight - 10 + "px", "important");
@@ -231,12 +235,19 @@
       s.setProperty("border-radius", "12px", "important");
       s.setProperty("overflow", "hidden", "important");
     });
-    t.div.removeAttr("hidden").removeAttr("collapsed");
-    t.div.find(CHAT_INNER).each(function () {
+    if (!chatInner) return;
+    div.removeAttr("hidden").removeAttr("collapsed");
+    div.find(CHAT_INNER).each(function () {
       CHAT_INNER_PROPS.forEach(function (p) {
         this.style.setProperty(p, p === "display" ? "block" : p === "width" || p === "height" ? "100%" : "0px", "important");
       }, this);
     });
+  }
+
+  function layoutChat() {
+    var t = tabById("chat_menu");
+    if (!t || currentTab !== "chat_menu" || !menu) return;
+    applyOverlay(t.div, true);
   }
 
   function resetChat(div) {
@@ -286,16 +297,21 @@
   }
 
   function autoExpandMeta() {
-    setTimeout(function () {
-      if (!metadiv) return;
-      var expand = metadiv.find("#expand, #expand-button, ytd-text-inline-expander[collapsed], #description-inline-expander[collapsed]");
-      if (expand.length > 0) {
-        expand.css("right", 0);
-        expand.each(function () {
-          if (typeof this.click === "function") this.click();
-        });
-      }
-    }, 50);
+    // YouTube may still be laying the description out right after the tab is shown: retry a few times
+    [50, 600, 1600].forEach(function (delay) {
+      setTimeout(function () {
+        if (currentTab !== "meta_menu") return;
+        healMeta();
+        if (!metadiv) return;
+        var expand = metadiv.find("#expand, #expand-button, ytd-text-inline-expander[collapsed], #description-inline-expander[collapsed]");
+        if (expand.length > 0) {
+          expand.css("right", 0);
+          expand.each(function () {
+            if (typeof this.click === "function") this.click();
+          });
+        }
+      }, delay);
+    });
   }
 
   function kickComments() {
@@ -372,6 +388,10 @@
     var t = tabById(menuid);
     if (!t) return;
     if (byUser) userPickedTab = true;
+    if (!isTempTab(t)) {
+      lastPermTab = menuid;
+      dropTempTabs(true); // moving to a normal tab removes the temporary ones
+    }
     showOnly(menuid);
     if (t.onShow) t.onShow();
     updateMenu();
@@ -457,8 +477,9 @@
       mymenu: mymenu,
       onShow: cfg.onShow
     };
-    // keep the fixed order (Info, Comments, Related, Chat, List) even when a tab is added late
+    // keep the fixed order (see TAB_ORDER) even when a tab is added late
     var myIndex = TAB_ORDER.indexOf(cfg.menuid);
+    if (myIndex === -1) myIndex = 999; // temporary (docked panel) tabs go last
     var before = null;
     for (var i = 0; i < tabs.length; i++) {
       if (TAB_ORDER.indexOf(tabs[i].menuid) > myIndex) {
@@ -538,11 +559,229 @@
     return true;
   }
 
+  // ---- Info tab self-repair ---------------------------------------------------------
+  // The Info tab holds YouTube's own #bottom-row node, moved out of the page. After a few video
+  // changes YouTube can (a) re-stamp that block, leaving our tab holding an orphaned copy, or
+  // (b) lay the description out while it is detached / hidden, so it keeps a height of 0 and
+  // Show more / Show less cannot bring it back. Both are detected and fixed here.
+  var metaForcedFor = null;
+
+  function refreshMetaTab() {
+    var t = tabById("meta_menu");
+    if (!t) return false;
+    var found = queryMeta();
+    if (!found || found.meta[0] === t.div[0]) return false;
+    // YouTube rendered a fresh description block: swap it in for the orphaned one.
+    var oldDiv = t.div;
+    var oldHolder = t.placeholder;
+    var holder = $("<div id='meta_holder_old'></div>");
+    holder.insertBefore(found.meta);
+    found.meta.hide().addClass("ystyle_tab");
+    desdiv = found.des;
+    metadiv = found.meta;
+    t.div = found.meta;
+    t.placeholder = holder;
+    var extra = $("#columns #primary #below").find("div#contents.style-scope.ytd-rich-metadata-row-renderer");
+    if (extra.length) metadiv.append(extra);
+    oldDiv.remove();
+    if (oldHolder) oldHolder.remove();
+    metaForcedFor = null;
+    if (currentTab === "meta_menu") {
+      showOnly("meta_menu");
+      autoExpandMeta();
+    }
+    return true;
+  }
+
+  function healMeta() {
+    if (!built) return;
+    refreshMetaTab();
+    var t = tabById("meta_menu");
+    if (!t || currentTab !== "meta_menu") return;
+    var exp = t.div.find("ytd-text-inline-expander").first();
+    if (exp.length === 0) return;
+    var vid = getVideoId();
+    if (metaForcedFor === vid) return;
+    var hasText = exp.text().trim().length > 20;
+    var h = exp[0].offsetHeight;
+    var tabVisible = t.div[0].offsetHeight > 0;
+    if (tabVisible && hasText && h < 10) {
+      metaForcedFor = vid;
+      t.div.addClass("ystyle-meta-force"); // CSS drops the zero-height / line-clamp state
+      nudgeResize(50);
+    }
+  }
+
+  // ---- temporary tabs: YouTube's own panels, docked into the sidebar -------------------
+  // Nothing is opened for you. When YOU open one of YouTube's panels (chapters / "In this video",
+  // transcript, Ask ...), it is moved into the sidebar as a temporary tab, so it no longer pushes the
+  // tab bar down. The tab goes away when the panel is closed (its X) or when you pick a normal tab.
+  // The transcript's own search box is part of YouTube's panel, so it comes along.
+  function secToTs(sec) {
+    sec = Math.max(0, Math.floor(sec));
+    var h = Math.floor(sec / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    var s = sec % 60;
+    return (h ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (s < 10 ? "0" : "") + s;
+  }
+
+  var PANEL_SEL = "ytd-watch-flexy ytd-engagement-panel-section-list-renderer";
+  var PANEL_OPEN = "ENGAGEMENT_PANEL_VISIBILITY_EXPANDED";
+  var DOCK_PROPS = [
+    "position", "top", "left", "width", "height", "max-height", "z-index", "margin", "display", "overflow",
+    "border-radius"
+  ];
+  var lastPermTab = null;
+
+  function isTempTab(t) {
+    return !!(t && t.panel);
+  }
+
+  function panelTitle(p) {
+    var id = p.getAttribute("target-id") || "";
+    var head = $(p).find("#header #title-text, #header #title, #title-text").first().text().replace(/\s+/g, " ").trim();
+    var probe = head + " " + id;
+    if (/^ask\b/i.test(head) || /\b(ask|gemini|genai)\b/i.test(id)) return "Ask";
+    if (/transcript/i.test(probe)) return "Transcript";
+    if (/in this video|chapters|macro-markers/i.test(probe)) return "Chapters";
+    if (head) return head.length > 12 ? head.slice(0, 11) + "\u2026" : head;
+    return "Panel";
+  }
+
+  function panelClose(p) {
+    if (p.getAttribute("visibility") !== PANEL_OPEN) return;
+    var btn = p.querySelector("#visibility-button button, button[aria-label='Close']");
+    if (btn) btn.click();
+  }
+
+  function layoutDocks() {
+    tabs.forEach(function (t) {
+      if (!isTempTab(t)) return;
+      var p = t.panel;
+      if (t.menuid !== currentTab) {
+        DOCK_PROPS.forEach(function (prop) { p.style.removeProperty(prop); });
+        p.classList.add("ystyle-dock-off");
+        return;
+      }
+      p.classList.remove("ystyle-dock-off");
+      p.classList.add("ystyle-dock");
+      var r = t.div[0].getBoundingClientRect();
+      var s = p.style;
+      s.setProperty("position", "fixed", "important");
+      s.setProperty("top", r.top + "px", "important");
+      s.setProperty("left", r.left + "px", "important");
+      s.setProperty("width", r.width + "px", "important");
+      s.setProperty("height", sidebarHeight + "px", "important");
+      s.setProperty("max-height", sidebarHeight + "px", "important");
+      s.setProperty("z-index", "9999", "important");
+      s.setProperty("margin", "0", "important");
+      s.setProperty("display", "block", "important");
+      s.setProperty("overflow", "hidden", "important");
+      s.setProperty("border-radius", "12px", "important");
+    });
+  }
+
+  function undockPanel(p) {
+    DOCK_PROPS.forEach(function (prop) { p.style.removeProperty(prop); });
+    p.classList.remove("ystyle-dock", "ystyle-dock-off");
+  }
+
+  // Remove temporary tabs. closeNative: also close YouTube's panel (the user moved on).
+  function dropTempTabs(closeNative) {
+    var gone = tabs.filter(isTempTab);
+    if (gone.length === 0) return false;
+    tabs = tabs.filter(function (t) { return !isTempTab(t); });
+    gone.forEach(function (t) {
+      undockPanel(t.panel);
+      if (closeNative) panelClose(t.panel);
+      t.mymenu.remove();
+      t.div.remove();
+      if (currentTab === t.menuid) currentTab = null;
+    });
+    return true;
+  }
+
+  function removeTempTab(t) {
+    var wasCurrent = currentTab === t.menuid;
+    tabs = tabs.filter(function (x) { return x !== t; });
+    undockPanel(t.panel);
+    t.mymenu.remove();
+    t.div.remove();
+    if (wasCurrent) {
+      currentTab = null;
+      var back = tabById(lastPermTab) || tabById("recommend_menu") || tabs[0];
+      if (back) activateTab(back.menuid);
+    } else {
+      updateMenu();
+    }
+  }
+
+  function dockPanel(p) {
+    var id = (p.getAttribute("target-id") || "panel").replace(/[^a-z0-9_-]/gi, "_");
+    var menuid = "panel_" + id;
+    if (tabById(menuid)) return;
+    var div = $("<div class='ystyle_temp ystyle-dockbox'></div>");
+    tablizeDiv({
+      div: div,
+      menuid: menuid,
+      title: panelTitle(p),
+      mode: "tab",
+      onShow: layoutDocks
+    });
+    var t = tabById(menuid);
+    t.panel = p;
+    p.classList.add("ystyle-dock");
+    activateTab(menuid, true);
+  }
+
+  function syncPanels() {
+    if (!built || !isEnabled() || !isWatchPage()) return;
+    var changed = false;
+    // panels that were closed (YouTube's X) or removed
+    tabs.filter(isTempTab).forEach(function (t) {
+      if (!document.documentElement.contains(t.panel) || t.panel.getAttribute("visibility") !== PANEL_OPEN) {
+        removeTempTab(t);
+        changed = true;
+      }
+    });
+    // panels the user just opened
+    $(PANEL_SEL + '[visibility="' + PANEL_OPEN + '"]').each(function () {
+      if (/comments/i.test(this.getAttribute("target-id") || "")) return; // comments have their own tab
+      var docked = tabs.some(function (t) { return t.panel === this; }, this);
+      if (!docked) {
+        dockPanel(this);
+        changed = true;
+      }
+    });
+    if (changed) applyHeights();
+  }
+
+  var panelSyncQueued = false;
+  function scheduleSyncPanels() {
+    if (panelSyncQueued) return;
+    panelSyncQueued = true;
+    requestAnimationFrame(function () {
+      panelSyncQueued = false;
+      syncPanels();
+    });
+  }
+
+  var panelObserver = null;
+  function watchPanels() {
+    if (panelObserver) return;
+    var flexy = document.querySelector("ytd-watch-flexy");
+    if (!flexy) return;
+    panelObserver = new MutationObserver(scheduleSyncPanels);
+    panelObserver.observe(flexy, { subtree: true, attributes: true, attributeFilter: ["visibility"] });
+    setInterval(scheduleSyncPanels, 700); // also catches panels that are inserted already open
+  }
+
   function ensureLateTabs() {
     if (!built || !isEnabled() || !isWatchPage() || !menu) return;
     var added = addMetaTab();
     added = addChatTab() || added;
     added = addListTab() || added;
+    if (currentTab === "meta_menu") healMeta();
     if (added) {
       applyHeights();
       updateMenu(); // also switches to the default tab once it exists (e.g. Info)
@@ -593,6 +832,7 @@
       }
     }
 
+    menu.toggleClass("ystyle-many", visibleTabs().length > 5);
     if (S.menu_btn_style === BUTTON_STYLE_GOOGLE) {
       var vis = visibleTabs();
       var txts = menu.find(".menutxt");
@@ -621,6 +861,10 @@
     stopLateTabsPoll();
     $("#youtubestyle_menu_bar").remove();
     $("#comments_holder_old, #meta_holder_old, #playlist_holder_old, #chat_holder_old").remove();
+    dropTempTabs(false);
+    $(".ystyle_temp").remove();
+    $("#ystyle-menu-br").remove();
+    metaForcedFor = null;
     tabs = [];
     built = false;
     menu = null;
@@ -665,8 +909,11 @@
     if (playlistdiv.length) playlistdiv.hide();
 
     menu = $('<div id="youtubestyle_menu_bar" class="ystyle-menu ystyle-theme-a000 title style-cope yt-simple-endpoint ystyle-flex"></div>');
-    sidebardiv.prepend(menu);
-    $("<br>").insertAfter(menu);
+    // above everything in the column, so YouTube panels / shelves can never push the bar down
+    var barHost = columnSecondary.find("#secondary-inner").first();
+    if (barHost.length === 0) barHost = columnSecondary;
+    barHost.prepend(menu);
+    $("<br id='ystyle-menu-br'>").insertAfter(menu);
     if (S.menu_btn_style === BUTTON_STYLE_GOOGLE && S.menu_gradient) menu.append(makeLightShape());
     tabs = [];
     built = true;
@@ -1216,6 +1463,65 @@
     });
   }
 
+  // ---- keyboard control of the A-B loop ---------------------------------------------
+  var toastEl = null;
+  var toastTimer = null;
+  function toast(msg) {
+    if (!toastEl) {
+      toastEl = document.createElement("div");
+      toastEl.id = "ystyle-toast";
+    }
+    toastEl.textContent = msg;
+    if (!toastEl.parentNode) (document.body || document.documentElement).appendChild(toastEl);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      if (toastEl && toastEl.parentNode) toastEl.parentNode.removeChild(toastEl);
+    }, 1400);
+  }
+
+  function ensureLoopOn() {
+    if ($("#autoloopone").length === 0 && !addLoopButton()) return false;
+    if (autoReplayWorker.status === 0) $("#autoloopone")[0].click();
+    return autoReplayWorker.status !== 0;
+  }
+
+  // which: "a" = loop start at the current time, "b" = loop end at the current time
+  function loopMark(which) {
+    var v = getVideo();
+    if (!v || !isFinite(v.duration) || v.duration <= 0) return false;
+    if (!ensureLoopOn()) return false;
+    var now = v.currentTime;
+    if (which === "a") {
+      looper.startPos = now;
+      if (looper.endPos > 0 && looper.endPos <= now + 0.5) looper.endPos = -1;
+      relocateChooser();
+      toast("Loop A  " + secToTs(now));
+    } else {
+      if (now <= looper.startPos + 0.5) {
+        toast("Loop B must be after A");
+        return true;
+      }
+      looper.endPos = now >= v.duration - 0.5 ? -1 : now;
+      relocateChooser();
+      toast("Loop B  " + secToTs(now));
+    }
+    return true;
+  }
+
+  function loopClear() {
+    if ($("#loop_left").length === 0) return false;
+    looper.startPos = 0;
+    looper.endPos = -1;
+    relocateChooser();
+    toast("Loop range cleared");
+    return true;
+  }
+
+  // ---- hide YouTube Shorts (switch in the extension popup) -----------------------------
+  function applyShorts() {
+    document.documentElement.classList.toggle("ystyle-hide-shorts", S.hide_shorts);
+  }
+
   // ------------------------------------------------------------- navigation
   var navTimer = null;
 
@@ -1230,6 +1536,8 @@
     var vidId = getVideoId();
     if (vidId && vidId !== lastVideoId) {
       lastVideoId = vidId;
+      dropTempTabs(true);
+      metaForcedFor = null;
       resetLooper();
       lateTabsTicks = 0; // a new video may get its playlist / description / chat late
     }
@@ -1249,7 +1557,9 @@
     if (built && isWatchPage()) startLateTabsPoll(false);
     updateMenu();
 
+    watchPanels();
     if (changed && built) {
+      if (currentTab === "meta_menu") autoExpandMeta();
       var cur = tabById(currentTab);
       if (cur && cur.menuid === "list_menu") autoExpandPlaylist();
       else if (cur && cur.menuid === "chat_menu") autoExpandChat();
@@ -1277,6 +1587,22 @@
       var next = vis[(idx + dir + vis.length * 2) % vis.length];
       activateTab(next.menuid, true);
       return true;
+    },
+    // scroll the open sidebar tab by about one screen (smooth or instant, from the popup setting)
+    scrollTab: function (dir) {
+      if (!isEnabled() || !built || !isWatchPage()) return false;
+      var t = tabById(currentTab);
+      if (!t || t.mode === "overlay" || isTempTab(t)) return false;
+      var el = t.div[0];
+      if (!el || el.scrollHeight <= el.clientHeight + 1) return false;
+      el.scrollBy({ top: dir * Math.round(el.clientHeight * 0.8), behavior: S.scroll_mode === "normal" ? "auto" : "smooth" });
+      return true;
+    },
+    loopMark: function (which) {
+      return isWatchPage() && loopMark(which);
+    },
+    loopClear: function () {
+      return isWatchPage() && loopClear();
     }
   };
 
@@ -1313,6 +1639,7 @@
       });
       if (!touched) return;
       normalizeSettings();
+      if (changes.hide_shorts) applyShorts();
       if (changes.style) {
         if (isEnabled()) onNavigate();
         else recover();
@@ -1321,6 +1648,8 @@
         tightStyle();
       }
     });
+
+    applyShorts();
 
     onNavigate();
   }

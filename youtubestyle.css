@@ -207,3 +207,89 @@ body.ystyle-active ytd-watch-flexy #primary.ytd-watch-flexy {
   font: 600 12px/18px monospace;
   background: rgba(255, 255, 255, 0.2);
 }
+
+/* ===== many tabs (docked panels add some): shrink them, never wrap onto a second line ===== */
+#youtubestyle_menu_bar {
+  flex-wrap: nowrap;
+}
+#youtubestyle_menu_bar > .ys_menu {
+  min-width: 0;
+}
+#youtubestyle_menu_bar.ystyle-many .menutxt {
+  padding-left: 6px !important;
+  padding-right: 6px !important;
+  font-size: 12px !important;
+}
+#youtubestyle_menu_bar.ystyle-many .menutxt .ytSpecButtonShapeNextButtonTextContent {
+  font-size: 12px !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ===== Info tab repair: only added when the description rendered with zero height ===== */
+.ystyle-meta-force ytd-text-inline-expander,
+.ystyle-meta-force #description,
+.ystyle-meta-force #description-inner,
+.ystyle-meta-force #attributed-snippet-text,
+.ystyle-meta-force #snippet,
+.ystyle-meta-force #expandable-content {
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+  -webkit-line-clamp: unset !important;
+}
+
+/* ===== YouTube panels (chapters, transcript, Ask ...) docked into the sidebar as temporary tabs ===== */
+/* until the extension has docked a freshly opened panel, keep it out of the column so it can't push anything */
+body.ystyle-active ytd-watch-flexy ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]:not(.ystyle-dock):not([target-id*="comments"]) {
+  position: fixed !important;
+  left: -10000px !important;
+  top: 0 !important;
+  width: 420px !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+body.ystyle-active ytd-watch-flexy ytd-engagement-panel-section-list-renderer.ystyle-dock-off {
+  display: none !important;
+}
+.ystyle-dockbox {
+  pointer-events: none;
+}
+
+/* ===== short on-screen note (loop A / B) ===== */
+#ystyle-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  transform: translateX(-50%);
+  z-index: 2147483000;
+  padding: 8px 14px;
+  border-radius: 10px;
+  font: 600 13px/1.4 Roboto, Arial, sans-serif;
+  background: rgba(30, 30, 30, 0.95);
+  color: #fff;
+  pointer-events: none;
+}
+
+/* ===== Hide Shorts ===== */
+html.ystyle-hide-shorts ytd-guide-entry-renderer:has(a[title="Shorts"]),
+html.ystyle-hide-shorts ytd-mini-guide-entry-renderer:has(a[title="Shorts"]),
+html.ystyle-hide-shorts ytd-mini-guide-entry-renderer[aria-label="Shorts"],
+html.ystyle-hide-shorts ytd-rich-section-renderer:has(ytd-rich-shelf-renderer[is-shorts]),
+html.ystyle-hide-shorts ytd-rich-shelf-renderer[is-shorts],
+html.ystyle-hide-shorts ytd-reel-shelf-renderer,
+html.ystyle-hide-shorts grid-shelf-view-model:has(a[href^="/shorts/"]),
+html.ystyle-hide-shorts ytd-video-renderer:has(a[href^="/shorts/"]),
+html.ystyle-hide-shorts ytd-grid-video-renderer:has(a[href^="/shorts/"]),
+html.ystyle-hide-shorts ytd-rich-item-renderer:has(a[href^="/shorts/"]),
+html.ystyle-hide-shorts ytd-compact-video-renderer:has(a[href^="/shorts/"]),
+html.ystyle-hide-shorts yt-lockup-view-model:has(a[href^="/shorts/"]),
+html.ystyle-hide-shorts ytm-shorts-lockup-view-model,
+html.ystyle-hide-shorts ytm-shorts-lockup-view-model-v2,
+html.ystyle-hide-shorts yt-tab-shape[tab-title="Shorts"],
+html.ystyle-hide-shorts yt-chip-cloud-chip-renderer:has(a[title="Shorts"]) {
+  display: none !important;
+}
