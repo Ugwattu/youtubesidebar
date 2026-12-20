@@ -1,6 +1,10 @@
-# Push a tag like v4.4.4 and this builds, signs and publishes everything.
 name: Release
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, e.g. 4.5.0"
+        required: true
   push:
     tags: ["v*"]
 permissions:
@@ -11,13 +15,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set version from tag
+      - name: Work out version
         run: |
-          VER="${GITHUB_REF_NAME#v}"
+          if [ -n "${{ inputs.version }}" ]; then VER="${{ inputs.version }}"; else VER="${GITHUB_REF_NAME#v}"; fi
           echo "VER=$VER" >> $GITHUB_ENV
+
+      - name: Set version in manifests
+        run: |
           for f in manifest.json manifest.chrome.json; do
             jq --arg v "$VER" '.version=$v' $f > tmp && mv tmp $f
           done
+
+      - name: Commit and tag (manual runs only)
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git commit -am "Release v$VER" || true
+          git tag "v$VER"
+          git push origin HEAD "v$VER"
 
       - name: Build Firefox + Chrome folders
         run: |
@@ -26,20 +42,21 @@ jobs:
           cp -r $FILES manifest.json dist/firefox/
           cp -r $FILES dist/chrome/ && cp manifest.chrome.json dist/chrome/manifest.json
           (cd dist/chrome && zip -qr ../youtube-sidebar-chrome-$VER.zip .)
+          (cd dist/firefox && zip -qr ../youtube-sidebar-firefox-$VER.zip .)
 
-      - name: Sign Firefox build (.xpi)
-        uses: actions/setup-node@v4
+      - uses: actions/setup-node@v4
         with: { node-version: 20 }
-      - run: |
-          npx --yes web-ext sign --source-dir dist/firefox --artifacts-dir dist/signed \
-            --channel unlisted \
+
+      - name: Submit to Firefox Add-ons (listed)
+        run: |
+          npx --yes web-ext sign --source-dir dist/firefox --channel listed \
             --api-key "${{ secrets.AMO_JWT_ISSUER }}" --api-secret "${{ secrets.AMO_JWT_SECRET }}"
-          mv dist/signed/*.xpi dist/youtube-sidebar-firefox-$VER.xpi
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: v${{ env.VER }}
           generate_release_notes: true
           files: |
-            dist/youtube-sidebar-firefox-*.xpi
+            dist/youtube-sidebar-firefox-*.zip
             dist/youtube-sidebar-chrome-*.zip
