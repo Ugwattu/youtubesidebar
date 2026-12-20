@@ -1,10 +1,24 @@
-# YouTube Sidebar
+<p align="center">
+  <img src="images/youtubesidebar128.png" alt="YouTube Sidebar icon" width="96" height="96">
+</p>
+
+<h1 align="center">YouTube Sidebar</h1>
 
 Move the **description, comments, related videos, playlist and live chat** into a tabbed sidebar next to the video,
 so you can read and watch at the same time without scrolling the page. Also includes an **A-B loop** for the player
 and optional **keyboard shortcuts**.
 
 Works in **Firefox** (140+) and **Chrome / Edge / Brave** from one shared codebase.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Related videos always in view](Screenshot/01-sidebar-related.png)<br>**Related videos** always in view | ![Description without scrolling](Screenshot/02-info-tab.png)<br>**Info:** read the description without scrolling |
+| ![Comments beside the video](Screenshot/03-comments-tab.png)<br>**Comments** beside the video | ![Live chat in the sidebar](Screenshot/04-live-chat-tab.png)<br>**Live chat** in the same sidebar |
+| ![Playlist tab](Screenshot/05-playlist-tab.png)<br>**Playlist** one click away | ![A-B loop](Screenshot/06-ab-loop.png)<br>**A-B loop** with two draggable markers |
+| ![Keyboard shortcuts](Screenshot/07-keyboard-shortcuts.png)<br>**Keyboard shortcuts** | ![Settings popup](Screenshot/08-settings-popup.png)<br>**Settings** in one click |
+| ![Button styles](Screenshot/09-button-styles.png)<br>**Button styles** | |
 
 ## Features
 
