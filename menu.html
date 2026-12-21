@@ -47,6 +47,22 @@ kbd{
     display:inline-block; min-width:18px; padding:0 5px; border-radius:4px; text-align:center;
     font:600 11px/18px monospace; background:var(--border);
 }
+details.card > summary{ list-style:none; display:flex; justify-content:space-between; align-items:center; }
+details.card > summary::-webkit-details-marker{ display:none; }
+details.card > summary::after{ content:"\25BE"; color:var(--muted); transition:transform .15s; }
+details.card[open] > summary::after{ transform:rotate(180deg); }
+details.card > summary:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; border-radius:4px; }
+.adv-block{ margin-top:12px; padding-top:10px; border-top:1px solid var(--border); }
+.hint a{ color:var(--accent); text-decoration:none; }
+.hint a:hover{ text-decoration:underline; }
+.ip-row{ display:flex; align-items:center; gap:8px; margin:5px 0; }
+.ip-label{ width:72px; font-size:12px; color:var(--muted); flex:none; }
+.ip-opts{ display:flex; gap:4px; }
+.ip-opt{ width:34px; height:30px; display:flex; align-items:center; justify-content:center; padding:0; border:1px solid var(--border); border-radius:8px; background:transparent; color:var(--fg); cursor:pointer; }
+.ip-opt:hover{ border-color:var(--muted); }
+.ip-opt[aria-pressed="true"]{ border-color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); color:var(--accent); }
+.ip-opt:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+.ip-svg{ width:18px; height:18px; pointer-events:none; }
 .footer{ border-top:1px solid var(--border); padding-top:8px; text-align:center; font-size:12px; }
 .footer a{ color:var(--accent); text-decoration:none; }
 .footer a:hover{ text-decoration:underline; }
@@ -108,14 +124,6 @@ kbd{
 </div>
 
 <div class="card">
-    <div class="section-title">Keyboard tab scrolling</div>
-    <div class="radio-grid">
-        <label class="option"><input type="radio" name="scroll_mode" value="smooth"><span>Smooth</span></label>
-        <label class="option"><input type="radio" name="scroll_mode" value="normal"><span>Normal</span></label>
-    </div>
-</div>
-
-<div class="card">
     <div class="section-title">Default Tab</div>
     <div class="radio-grid">
         <label class="option"><input type="radio" name="default_tab" value="0"><span>Info</span></label>
@@ -135,14 +143,32 @@ kbd{
     <div class="hint">What the Info, Comments, Related, List and Chat tabs show.</div>
 </div>
 
-<div class="card">
-    <div class="section-title">Button Style</div>
-    <div class="radio-grid">
-        <label class="option"><input type="radio" name="menu_btn_style" value="0"><span>YouTube</span></label>
-        <label class="option"><input type="radio" name="menu_btn_style" value="1"><span>Simple</span></label>
+<details class="card" id="advanced">
+    <summary>Advanced settings</summary>
+
+    <div class="adv-block">
+        <div class="section-title">Tab icons</div>
+        <div id="iconpicker"></div>
+        <div class="hint">Shown when Tab display is Icon or Both. <a href="#" id="reseticons">Reset icons</a></div>
     </div>
-    <label class="option" style="margin-top:8px"><input type="checkbox" id="gradientswitcher"><span>Gradient highlight (YouTube style)</span></label>
-</div>
+
+    <div class="adv-block">
+        <div class="section-title">Button Style</div>
+        <div class="radio-grid">
+            <label class="option"><input type="radio" name="menu_btn_style" value="0"><span>YouTube</span></label>
+            <label class="option"><input type="radio" name="menu_btn_style" value="1"><span>Simple</span></label>
+        </div>
+        <label class="option" style="margin-top:8px"><input type="checkbox" id="gradientswitcher"><span>Gradient highlight (YouTube style)</span></label>
+    </div>
+
+    <div class="adv-block">
+        <div class="section-title">Keyboard tab scrolling</div>
+        <div class="radio-grid">
+            <label class="option"><input type="radio" name="scroll_mode" value="smooth"><span>Smooth</span></label>
+            <label class="option"><input type="radio" name="scroll_mode" value="normal"><span>Normal</span></label>
+        </div>
+    </div>
+</details>
 
 <div class="footer">
     <a href="#" id="tourlink">Quick tour</a>
@@ -152,6 +178,7 @@ kbd{
     <a href="https://github.com/Ugwattu/youtubesidebar/issues" target="_blank" rel="noopener">Report Issue</a>
 </div>
 
+<script src="icons.js"></script>
 <script src="vmenu.js"></script>
 </body>
 </html>

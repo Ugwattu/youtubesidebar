@@ -3,7 +3,7 @@
 (function () {
   "use strict";
 
-  var DEFAULTS = { default_tab: "2", menu_btn_style: "0", shortcuts_enabled: true, hide_shorts: false, tab_display: "both" };
+  var DEFAULTS = { default_tab: "2", menu_btn_style: "0", shortcuts_enabled: true, hide_shorts: false, tab_display: "both", tab_icons: YSB_DEFAULT_ICONS };
   var TABS = [
     ["meta_menu", "Info"],
     ["comments_menu", "Comments"],
@@ -15,6 +15,7 @@
   var dots = document.getElementById("dots");
   var current = 0;
   var mode = "both";
+  var icons = YSB_NORMALIZE_ICONS(null);
 
   steps.forEach(function () {
     var d = document.createElement("span");
@@ -22,12 +23,13 @@
     dots.appendChild(d);
   });
 
-  function drawBar(el, m) {
+  function drawBar(el, m, map) {
+    map = map || icons;
     el.textContent = "";
     TABS.forEach(function (t, i) {
       var tab = document.createElement("div");
       tab.className = "tab" + (i === 2 ? " sel" : "");
-      if (m !== "text") tab.insertAdjacentHTML("beforeend", YSB_ICON_SVG(t[0], "tabicon"));
+      if (m !== "text") tab.insertAdjacentHTML("beforeend", YSB_ICON_SVG(t[0], "tabicon", map[t[0]]));
       if (m !== "icon") {
         var s = document.createElement("span");
         s.textContent = t[1];
@@ -71,7 +73,26 @@
     checkRadio("menu_btn_style", String(s.menu_btn_style));
     document.getElementById("shortcuts").checked = s.shortcuts_enabled !== false;
     document.getElementById("shorts").checked = s.hide_shorts === true;
+    icons = YSB_NORMALIZE_ICONS(s.tab_icons);
     drawBar(document.getElementById("prevbar"), mode);
+    drawBar(document.getElementById("iconbar"), "both");
+    renderPicker();
+  });
+
+  function renderPicker() {
+    YSB_RENDER_PICKER(document.getElementById("iconpicker"), icons, function (map) {
+      icons = map;
+      chrome.storage.local.set({ tab_icons: icons });
+      drawBar(document.getElementById("iconbar"), "both");
+      drawBar(document.getElementById("prevbar"), mode);
+    });
+  }
+  document.getElementById("reseticons").addEventListener("click", function () {
+    icons = YSB_NORMALIZE_ICONS(null);
+    chrome.storage.local.set({ tab_icons: icons });
+    drawBar(document.getElementById("iconbar"), "both");
+    drawBar(document.getElementById("prevbar"), mode);
+    renderPicker();
   });
 
   ["tab_display", "default_tab", "menu_btn_style"].forEach(function (name) {

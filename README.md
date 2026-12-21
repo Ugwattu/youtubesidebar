@@ -34,7 +34,8 @@ Works in **Firefox** (140+) and **Chrome / Edge / Brave** from one shared codeba
 - **A-B loop:** a loop button in the player controls and two draggable markers on the progress bar.
 - **Keyboard shortcuts** for navigating YouTube (can be switched off).
 - **Tall / 4:3 video handling:** such videos are limited to 75% of the window height so controls stay visible.
-- **Tab icons:** each tab has an icon; show text, icon or both (popup setting).
+- **Tab icons:** each tab has an icon, and you pick it from 4 choices per tab. Show text, icon or both (popup setting).
+- **Advanced settings:** icon choices, button style and keyboard scrolling live in a collapsible section of the popup.
 - **Welcome page:** a short first-run tour (also under "Quick tour" in the popup).
 - **Two button styles:** YouTube-style or Simple.
 - **Private:** no data is collected or sent anywhere. Settings stay in your browser (`storage.local`).

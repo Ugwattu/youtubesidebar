@@ -16,7 +16,8 @@
     shortcuts_enabled: true,
     hide_shorts: false, // hide YouTube Shorts everywhere (button in the YouTube header + popup switch)
     scroll_mode: "smooth", // keyboard tab scrolling: "smooth" or "normal" (instant)
-    tab_display: "both" // tab buttons show "text", an "icon", or "both"
+    tab_display: "both", // tab buttons show "text", an "icon", or "both"
+    tab_icons: $.extend({}, YSB_DEFAULT_ICONS) // chosen icon per tab: {meta_menu: "info-circle", ...} (see icons.js)
   };
   var DEFAULT_TAB_IDS = { "0": "meta_menu", "1": "comments_menu", "2": "recommend_menu", "3": "list_menu" };
   var MENU_TITLES = { comments: "Comments", related: "Related", meta: "Info", chat: "Chat", list: "List" };
@@ -32,6 +33,7 @@
     S.hide_shorts = S.hide_shorts === true;
     S.scroll_mode = S.scroll_mode === "normal" ? "normal" : "smooth";
     S.tab_display = S.tab_display === "text" || S.tab_display === "icon" ? S.tab_display : "both";
+    S.tab_icons = YSB_NORMALIZE_ICONS(S.tab_icons);
   }
 
   function isEnabled() {
@@ -432,7 +434,7 @@
   // Tabs without an icon (docked YouTube panels) always show their text.
   function renderLabel(el, menuid, title) {
     var mode = S.tab_display;
-    var icon = YSB_ICON_SVG(menuid);
+    var icon = YSB_ICON_SVG(menuid, null, S.tab_icons[menuid]);
     if (!icon) mode = "text";
     el.addClass("ystyle-labelhost").empty();
     if (mode !== "text") el.append($(icon));
@@ -1725,7 +1727,7 @@
       if (!touched) return;
       normalizeSettings();
       if (changes.hide_shorts) applyShorts();
-      if (changes.tab_display && built) relabelTabs();
+      if ((changes.tab_display || changes.tab_icons) && built) relabelTabs();
       if (changes.style) {
         if (isEnabled()) onNavigate();
         else recover();

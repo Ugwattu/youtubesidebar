@@ -3,7 +3,7 @@
 (function () {
   "use strict";
 
-  var DEFAULTS = { style: 11, default_tab: "2", menu_btn_style: "0", menu_gradient: true, shortcuts_enabled: true, hide_shorts: false, scroll_mode: "smooth", tab_display: "both" };
+  var DEFAULTS = { style: 11, default_tab: "2", menu_btn_style: "0", menu_gradient: true, shortcuts_enabled: true, hide_shorts: false, scroll_mode: "smooth", tab_display: "both", tab_icons: YSB_DEFAULT_ICONS };
   var STYLE_ORIG = 10;
   var STYLE_TIGHT = 11;
 
@@ -11,6 +11,7 @@
   var shortcutSwitch = document.getElementById("shortcutswitcher");
   var gradientSwitch = document.getElementById("gradientswitcher");
   var shortsSwitch = document.getElementById("shortsswitcher");
+  var iconPicker = document.getElementById("iconpicker");
 
   function checkRadio(name, value) {
     var el = document.querySelector('input[name="' + name + '"][value="' + value + '"]');
@@ -27,6 +28,9 @@
     shortsSwitch.checked = s.hide_shorts === true;
     checkRadio("scroll_mode", s.scroll_mode === "normal" ? "normal" : "smooth");
     checkRadio("tab_display", s.tab_display === "text" || s.tab_display === "icon" ? s.tab_display : "both");
+    YSB_RENDER_PICKER(iconPicker, s.tab_icons, function (map) {
+      chrome.storage.local.set({ tab_icons: map });
+    });
     checkRadio("default_tab", String(s.default_tab));
     checkRadio("menu_btn_style", String(s.menu_btn_style));
   });
@@ -56,6 +60,14 @@
         chrome.storage.local.set(update);
         if (name === "menu_btn_style") gradientSwitch.disabled = input.value === "1";
       });
+    });
+  });
+
+  document.getElementById("reseticons").addEventListener("click", function (e) {
+    e.preventDefault();
+    chrome.storage.local.set({ tab_icons: YSB_DEFAULT_ICONS });
+    YSB_RENDER_PICKER(iconPicker, YSB_DEFAULT_ICONS, function (map) {
+      chrome.storage.local.set({ tab_icons: map });
     });
   });
 
