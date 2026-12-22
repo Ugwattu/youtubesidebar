@@ -1,38 +1,38 @@
-&lt;p align=&quot;center&quot;&gt;
-  &lt;img src=&quot;images/youtubesidebar128.png&quot; alt=&quot;YouTube Sidebar logo&quot; width=&quot;112&quot; height=&quot;112&quot;&gt;
-&lt;/p&gt;
+<p align="center">
+  <img src="images/youtubesidebar128.png" alt="YouTube Sidebar logo" width="112" height="112">
+</p>
 
-&lt;h1 align=&quot;center&quot;&gt;YouTube Sidebar&lt;/h1&gt;
+<h1 align="center">YouTube Sidebar</h1>
 
-&lt;p align=&quot;center&quot;&gt;
-  Move the &lt;strong&gt;description, comments, related videos, playlist, and live chat&lt;/strong&gt; into a clean tabbed sidebar beside the video,
-  so you can read and watch at the same time without scrolling the page. Includes docked temporary panels, an &lt;strong&gt;A-B loop&lt;/strong&gt;,
-  &lt;strong&gt;Hide Shorts&lt;/strong&gt;, custom tab icons, and optional &lt;strong&gt;keyboard shortcuts&lt;/strong&gt;.
-&lt;/p&gt;
+<p align="center">
+  Move the <strong>description, comments, related videos, playlist, and live chat</strong> into a clean tabbed sidebar beside the video,
+  so you can read and watch at the same time without scrolling the page. Includes docked temporary panels, an <strong>A-B loop</strong>,
+  <strong>Hide Shorts</strong>, custom tab icons, and optional <strong>keyboard shortcuts</strong>.
+</p>
 
-&lt;p align=&quot;center&quot;&gt;
-  &lt;a href=&quot;https://github.com/Ugwattu/youtubesidebar/releases&quot;&gt;
-    &lt;img src=&quot;https://img.shields.io/badge/version-v4.5.4-DC2626?style=flat-square&quot; alt=&quot;Version v4.5.4&quot;&gt;
-  &lt;/a&gt;
-  &lt;a href=&quot;https://addons.mozilla.org/firefox/addon/youtubesidebar/&quot;&gt;
-    &lt;img src=&quot;https://img.shields.io/badge/Firefox-140%2B-FF7139?style=flat-square&amp;logo=firefox-browser&amp;logoColor=white&quot; alt=&quot;Firefox 140+&quot;&gt;
-  &lt;/a&gt;
-  &lt;a href=&quot;https://github.com/Ugwattu/youtubesidebar/releases&quot;&gt;
-    &lt;img src=&quot;https://img.shields.io/badge/Chrome%20%7C%20Edge%20%7C%20Brave-MV3-2563EB?style=flat-square&amp;logo=googlechrome&amp;logoColor=white&quot; alt=&quot;Chrome, Edge, Brave MV3&quot;&gt;
-  &lt;/a&gt;
-  &lt;a href=&quot;LICENSE&quot;&gt;
-    &lt;img src=&quot;https://img.shields.io/badge/license-GPL--3.0-16A34A?style=flat-square&quot; alt=&quot;License: GPL-3.0&quot;&gt;
-  &lt;/a&gt;
-  &lt;img src=&quot;https://img.shields.io/badge/data%20collection-none-0F766E?style=flat-square&quot; alt=&quot;Zero Data Collection&quot;&gt;
-&lt;/p&gt;
+<p align="center">
+  <a href="https://github.com/Ugwattu/youtubesidebar/releases">
+    <img src="https://img.shields.io/badge/version-v4.5.4-DC2626?style=flat-square" alt="Version v4.5.4">
+  </a>
+  <a href="https://addons.mozilla.org/firefox/addon/youtubesidebar/">
+    <img src="https://img.shields.io/badge/Firefox-140%2B-FF7139?style=flat-square&logo=firefox-browser&logoColor=white" alt="Firefox 140+">
+  </a>
+  <a href="https://github.com/Ugwattu/youtubesidebar/releases">
+    <img src="https://img.shields.io/badge/Chrome%20%7C%20Edge%20%7C%20Brave-MV3-2563EB?style=flat-square&logo=googlechrome&logoColor=white" alt="Chrome, Edge, Brave MV3">
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/license-GPL--3.0-16A34A?style=flat-square" alt="License: GPL-3.0">
+  </a>
+  <img src="https://img.shields.io/badge/data%20collection-none-0F766E?style=flat-square" alt="Zero Data Collection">
+</p>
 
-&lt;p align=&quot;center&quot;&gt;
-  &lt;a href=&quot;https://ugwattu.github.io/YouTube-SideBar-website/&quot;&gt;&lt;strong&gt;🌐 Website&lt;/strong&gt;&lt;/a&gt; ·
-  &lt;a href=&quot;https://addons.mozilla.org/firefox/addon/youtubesidebar/&quot;&gt;&lt;strong&gt;🦊 Firefox Add-ons&lt;/strong&gt;&lt;/a&gt; ·
-  &lt;a href=&quot;https://github.com/Ugwattu/youtubesidebar/releases&quot;&gt;&lt;strong&gt;📦 Releases&lt;/strong&gt;&lt;/a&gt; ·
-  &lt;a href=&quot;https://github.com/Ugwattu/youtubesidebar/issues&quot;&gt;&lt;strong&gt;🐛 Report Issue&lt;/strong&gt;&lt;/a&gt; ·
-  &lt;a href=&quot;LICENSE&quot;&gt;&lt;strong&gt;📄 License&lt;/strong&gt;&lt;/a&gt;
-&lt;/p&gt;
+<p align="center">
+  <a href="https://ugwattu.github.io/YouTube-SideBar-website/"><strong>🌐 Website</strong></a> ·
+  <a href="https://addons.mozilla.org/firefox/addon/youtubesidebar/"><strong>🦊 Firefox Add-ons</strong></a> ·
+  <a href="https://github.com/Ugwattu/youtubesidebar/releases"><strong>📦 Releases</strong></a> ·
+  <a href="https://github.com/Ugwattu/youtubesidebar/issues"><strong>🐛 Report Issue</strong></a> ·
+  <a href="LICENSE"><strong>📄 License</strong></a>
+</p>
 
 ---
 
