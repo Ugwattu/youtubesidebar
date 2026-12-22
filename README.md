@@ -38,13 +38,29 @@
 
 ## 📸 Screenshots
 
-| | |
-|---|---|
-| <br>**Related videos** always in view beside the player | <br>**Info tab:** read the full description without scrolling |
-| <br>**Comments tab:** read and reply in place | <br>**Live chat:** integrated on streams and premieres |
-| <br>**Playlist tab:** current queue one click away | <br>**A-B loop:** two draggable progress-bar markers |
-| <br>**Keyboard shortcuts:** plain-key YouTube navigation | <br>**Settings popup:** tabs, icons, Hide Shorts & more |
-| <br>**Button styles:** YouTube-style or Simple flat theme | |
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="Screenshot/01-sidebar-related.png" alt="Related videos"><br><b>Related videos</b>: beside the player</td>
+    <td width="50%" valign="top"><img src="Screenshot/02-info-tab.png" alt="Info tab"><br><b>Info tab</b>: the description without scrolling</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="Screenshot/03-comments-tab.png" alt="Comments tab"><br><b>Comments tab</b>: read and reply in place</td>
+    <td width="50%" valign="top"><img src="Screenshot/04-live-chat-tab.png" alt="Live chat"><br><b>Live chat</b>: on streams and premieres</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="Screenshot/05-playlist-tab.png" alt="Playlist tab"><br><b>Playlist tab</b>: the current queue</td>
+    <td width="50%" valign="top"><img src="Screenshot/06-ab-loop.png" alt="A-B loop"><br><b>A-B loop</b>: two draggable progress-bar markers</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="Screenshot/07-keyboard-shortcuts.png" alt="Keyboard shortcuts"><br><b>Keyboard shortcuts</b>: the hint shown after pressing <code>G</code></td>
+    <td width="50%" valign="top"><img src="Screenshot/08-settings-popup.png" alt="Settings popup"><br><b>Settings popup</b>: an earlier version of the popup</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="Screenshot/09-button-styles.png" alt="Button styles"><br><b>Button styles</b>: YouTube (gradient or flat) and Simple</td>
+  </tr>
+</table>
+
+> These are illustrations with sample content. They predate tab icons, **Tab display** and **Hide Shorts**.
 
 ---
 
@@ -56,11 +72,11 @@
 - **Hide Shorts:** a switch in the extension popup removes Shorts from the menu, Home, search, channels, and related videos.
 - **A-B loop:** a loop button in the player controls and two draggable markers on the progress bar.
 - **Keyboard shortcuts:** plain-key navigation, tab switching, scrolling, and loop controls (can be switched off).
-- **Tall / 4:3 video handling:** limited to 75% of the window height so controls stay visible.
+- **Player sizing:** tall and 4:3 videos are limited to 75% of the window height, and any other video that would push the title and buttons off screen is shrunk to fit. Theater and fullscreen are left alone.
 - **Tab icons:** 4 icon choices per tab. Show text, icon, or both (popup setting).
 - **Advanced settings:** icon choices, button style, and keyboard scrolling live in a collapsible section of the popup.
 - **Welcome page:** a short first-run tour (also accessible from the popup).
-- **Two button styles:** YouTube-style or Simple.
+- **Two button styles:** YouTube-style (with an optional gradient highlight) or Simple.
 - **Private:** no data is collected or sent anywhere (`data_collection_permissions: none`). Settings stay in your browser (`storage.local`).
 
 ---
@@ -68,15 +84,21 @@
 ## 🚀 Install
 
 ### 🦊 Firefox (140+)
-- **Recommended:** Install directly from [Firefox Add-ons](https://www.google.com/search?q=https%3A%2F%2Faddons.mozilla.org%2Ffirefox%2Faddon%2Fyoutubesidebar%2F).
-- **From GitHub Releases:** Download the signed `.xpi` attached to the latest [GitHub Release](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FUgwattu%2Fyoutubesidebar%2Freleases).
+- **Recommended:** Install directly from [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/youtubesidebar/).
+- **From GitHub Releases:** Download the signed `.xpi`, attached once Mozilla approves the version, from the latest [GitHub Release](https://github.com/Ugwattu/youtubesidebar/releases).
 - **Temporary local load:** Open `about:debugging` → **This Firefox** → **Load Temporary Add-on** → select `manifest.json` in the repo root.
 
+> **Firefox for Android:** the manifest allows 142+, but the extension only runs on `www.youtube.com` / `youtube.com` (the desktop site), not `m.youtube.com`.
+
 ### 🌐 Chrome / Edge / Brave
-1. Download `youtube-sidebar-chrome-4.5.4.zip` from [GitHub Releases](https://www.google.com/search?q=https%3A%2F%2Fgithub.com%2FUgwattu%2Fyoutubesidebar%2Freleases) and extract it.
+1. Download `youtube-sidebar-chrome-4.5.4.zip` from [GitHub Releases](https://github.com/Ugwattu/youtubesidebar/releases) and extract it.
 2. Open `chrome://extensions` (or `edge://extensions` / `brave://extensions`).
 3. Enable **Developer mode** in the top-right corner.
 4. Click **Load unpacked** and select the extracted folder (containing `manifest.json`).
+
+To update, download the new zip, replace the folder contents and click **Reload** on the extensions page.
+
+> Loading the repo folder directly in Chrome would pick up the Firefox manifest. To build from source, see [Development](#-development).
 
 ---
 
@@ -91,7 +113,7 @@ Open any video. The tab bar appears above the related videos. Click a tab to swi
 3. The video now repeats between A and B. With the markers left at both ends, the whole video loops.
 4. Click the button again (or press `\` / `R`) to turn the loop off.
 
-Markers reset when you open a different video. The loop works independently of the **Sidebar enabled** switch.
+Markers reset when you open a different video. `A` and `B` also turn the loop on if it is off. The loop works independently of the **Sidebar enabled** switch.
 
 ### ⌨️ Keyboard Shortcuts
 Turn them on or off with the **Keyboard shortcuts** switch in the popup (on by default).
@@ -105,6 +127,8 @@ Turn them on or off with the **Keyboard shortcuts** switch in the popup (on by d
 | `G` then `W` | Watch later | `D` / `U` | Scroll open sidebar tab down / up |
 | `G` then `L` | Liked videos | `G` then `Q` | Focus the search box |
 | `G` then `U` | You | `Esc` | Leave search / cancel pending `G` |
+
+Hold `D` / `U` to keep scrolling. They do not scroll Chat or docked YouTube panels.
 
 > **Built not to collide:** Plain keys only — any combo with `Ctrl`, `Alt`, `Cmd/Meta`, `Shift`, or `AltGr` is ignored. Never fires while typing in a text field, and avoids `/` and `'` (Firefox quick find) plus every key the YouTube player uses (`k j l f m c t i o w`, digits, `, . < >`, arrows, space). After pressing `G`, a small hint lists the follow-up keys for 1.5 seconds.
 
@@ -121,9 +145,34 @@ Turn them on or off with the **Keyboard shortcuts** switch in the popup (on by d
 | Tab display (`Text` / `Icon` / `Both`) | Popup | Both |
 | Tab icons (4 choices per tab) | Popup → Advanced | Default set |
 | Button style (`YouTube` / `Simple`) | Popup → Advanced | YouTube |
+| Gradient highlight (YouTube style only) | Popup → Advanced | On |
 | Keyboard tab scrolling (`Smooth` / `Normal`) | Popup → Advanced | Smooth |
 
 Settings are stored locally with `storage.local`. Values from versions before 4.0 (which used the page's `localStorage`) are migrated once automatically.
+
+---
+
+## 🔒 Privacy & Permissions
+
+- No analytics, no tracking, no remote code and no network requests of its own.
+- **`storage`:** saves your settings in the browser.
+- **`https://www.youtube.com/*`, `https://youtube.com/*`:** needed to rearrange the page and add the loop button.
+
+---
+
+## 🌍 Website
+
+**Live:** [ugwattu.github.io/YouTube-SideBar-website](https://ugwattu.github.io/YouTube-SideBar-website/) · **Source:** [Ugwattu/YouTube-SideBar-website](https://github.com/Ugwattu/YouTube-SideBar-website)
+
+The website is a separate repository: a single-page site covering features, a filterable screenshot gallery, keyboard shortcuts, install steps and a technical overview, with light and dark themes.
+
+| Path | Contents |
+|---|---|
+| `index.html` | The whole site, including its scripts |
+| `images/` | Extension and Firefox logos |
+| `images/screenshots/` | Copies of the nine images in `Screenshot/` |
+
+There is no build step: open `index.html` in a browser. It loads Tailwind CSS 3.4.17 from its CDN and the Inter font from Google Fonts, so previewing needs a connection. Those requests are made by the website only, not the extension. The theme choice is kept in the page's `localStorage`.
 
 ---
 
@@ -155,7 +204,7 @@ YouTube SideBar/
 ├── manifest.json           # Firefox manifest (MV2, browser_action, gecko settings)
 ├── manifest.chrome.json    # Chrome / Edge / Brave manifest (MV3, service worker)
 ├── images/                 # Extension icons (16, 19, 38, 48, 128 px)
-├── Screenshot/             # Store & documentation screenshots (01–09)
+├── Screenshot/             # Screenshots (01–09) and store listing text (LISTING.md)
 ├── .github/workflows/
 │   └── release.yml         # Automated AMO signing & GitHub Releases workflow
 └── LICENSE                 # GNU General Public License v3.0
@@ -163,12 +212,27 @@ YouTube SideBar/
 
 The only differences between the browser targets are `manifest.json` (Firefox MV2) and `manifest.chrome.json` (Chrome MV3). The JavaScript is shared using the `chrome.*` namespace and `chrome.action || chrome.browserAction`.
 
+### Building Locally
+Firefox can load the repo root as it is. For Chrome, Edge or Brave, build a folder with the MV3 manifest, then **Load unpacked** on `dist/chrome`:
+```sh
+mkdir -p dist/chrome
+cp -r *.js *.css *.html images dist/chrome/
+cp manifest.chrome.json dist/chrome/manifest.json
+```
+These are the same files the release workflow packages.
+
 ### Releasing
+The workflow needs the repository secrets `AMO_JWT_ISSUER` and `AMO_JWT_SECRET`, and the add-on must already exist on addons.mozilla.org. Each version number can be used only once there.
+
 Push a version tag (e.g., `git tag v4.5.5 && git push origin v4.5.5`) or run **Actions → Release → Run workflow** with a version number. The workflow:
-1. Updates `version` in `manifest.json` and `manifest.chrome.json`.
+1. Sets `version` in `manifest.json` and `manifest.chrome.json`. Only manual runs commit this change; for a tag push, update both files before tagging.
 2. Builds `dist/firefox/` and `dist/chrome/` (zipped as `youtube-sidebar-chrome-<version>.zip`).
 3. Submits the Firefox build to `addons.mozilla.org` for review and publishes the GitHub Release with the Chrome zip.
 4. Attaches the signed Firefox `.xpi` to the GitHub Release once AMO approves it (re-run with `only_attach: true` if approval takes longer than 30 minutes).
+
+Two things stay manual:
+- **Chrome Web Store:** upload the zip from the GitHub Release yourself.
+- **Website:** update the version number and Chrome zip name in its `index.html` and `README.md`, and copy over any new screenshots.
 
 ### Adding a Shortcut
 Edit the navigation table or key handler in `shortcuts.js`, then update the shortcut list in `menu.html` and this `README.md`. Keep the rules above: plain keys only, ignore typing, and avoid keys YouTube or the browser already use.
@@ -178,7 +242,8 @@ Edit the navigation table or key handler in `shortcuts.js`, then update the shor
 ## ⚠️ Limits
 - YouTube's markup changes often. The sidebar depends on element IDs such as `#related`, `#comments`, `#chat-container`, `#top-row`, and `#bottom-row`.
 - The extension only adjusts player height for tall / 4:3 videos and restores inline player sizes when that no longer applies.
+- **Hide Shorts** finds some entries (menu item, channel tab, filter chip) by the label "Shorts", so those may remain in other interface languages.
 - Shortcuts match the typed character, so non-Latin keyboard layouts need the Latin layout active.
 
 ## 📄 Credits & License
-A fork of the *youstyle* extension. Released under the **GNU General Public License v3.0** — see [LICENSE](https://www.google.com/search?q=LICENSE) for the full text.
+A fork of the *youstyle* extension. Tab icons are from [Tabler Icons](https://tabler.io/icons) (MIT); [jQuery](https://jquery.com/) is MIT licensed. Released under the **GNU General Public License v3.0** — see [LICENSE](LICENSE) for the full text.
