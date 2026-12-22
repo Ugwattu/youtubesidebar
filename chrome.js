@@ -1138,8 +1138,15 @@
     }, delay || 50);
   }
 
-  function enforcePlayerSize(ratio) {
-    var maxH = Math.floor(window.innerHeight * 0.75);
+  var BELOW_PLAYER_SPACE = 200; // header + video title + channel and Like/Share row, in px
+
+  function maxPlayerHeight(tall) {
+    var room = Math.max(240, window.innerHeight - BELOW_PLAYER_SPACE);
+    return tall ? Math.min(room, Math.floor(window.innerHeight * 0.75)) : room;
+  }
+
+  function enforcePlayerSize(ratio, tall) {
+    var maxH = maxPlayerHeight(tall);
     var primary = document.querySelector("#primary");
     var availW = primary ? primary.clientWidth : window.innerWidth;
     var w = Math.min(Math.floor(maxH * ratio), availW);
@@ -1182,18 +1189,26 @@
     if (!document.body.classList.contains("ystyle-active")) return;
     var flexy = document.querySelector("ytd-watch-flexy");
     var vid = getVideo();
-    if (!flexy || !vid || !vid.videoWidth || !vid.videoHeight) return;
-    var ratio = vid.videoWidth / vid.videoHeight;
-    // 4:3 and narrower are clamped to 75% of the window height because the page can't scroll
-    var tall = ratio <= 1.4 && !isFullscreen();
-    if (tall) {
-      if (lastTall !== true) {
-        lastTall = true;
-        $("body").addClass("ystyle-tall-video");
-      }
-      enforcePlayerSize(ratio);
+    var box = document.querySelector("#movie_player");
+    if (!flexy || !box) return;
+    // Use the video's own shape; if the browser does not report it, use the player's shape.
+    var ratio = vid && vid.videoWidth && vid.videoHeight ? vid.videoWidth / vid.videoHeight
+      : box.clientHeight ? box.clientWidth / box.clientHeight : 0;
+    if (!ratio) return;
+    // 4:3 and narrower are clamped to 75% of the window height because the page can't scroll.
+    // Any other video is shrunk only if it would push the title and buttons off the screen.
+    var tall = ratio <= 1.4;
+    var primary = document.querySelector("#primary");
+    var availW = primary ? primary.clientWidth : window.innerWidth;
+    var tooHigh = availW / ratio > maxPlayerHeight(false);
+    var limit = !isFullscreen() && !flexy.hasAttribute("theater") && (tall || tooHigh);
+    $("body").toggleClass("ystyle-tall-video", tall && limit);
+    if (limit) {
+      var before = box.style.width;
+      lastTall = true;
+      enforcePlayerSize(ratio, tall);
+      if (box.style.width !== before) nudgeResize(50); // let YouTube re-fit its controls
     } else if (lastTall !== false) {
-      $("body").removeClass("ystyle-tall-video");
       clearPlayerSize(isResizeEvent);
       lastTall = false;
     }
