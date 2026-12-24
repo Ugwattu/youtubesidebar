@@ -1226,7 +1226,67 @@
   }
 
   // Listeners are bound once; each one checks that the sidebar is currently active.
+  // ---- Info tab: keep the text selection when right-clicking it ---------------------
+  // Right-clicking makes the description text get redrawn (old text nodes removed, new ones added),
+  // which drops the selection. Remember it as character positions inside the Info block, which
+  // survive the redraw, and select the same characters again.
+  function keepInfoSelection() {
+    var saved = null;
+    var observer = null;
+    var timer = null;
+
+    function forget() {
+      saved = null;
+      if (observer) observer.disconnect();
+      observer = null;
+      clearTimeout(timer);
+    }
+    function offsetOf(root, node, at) {
+      var r = document.createRange();
+      r.setStart(root, 0);
+      r.setEnd(node, at);
+      return r.toString().length;
+    }
+    function pointAt(root, offset, isEnd) {
+      var walker = document.createTreeWalker(root, 4 /* text nodes */);
+      var node;
+      while ((node = walker.nextNode())) {
+        if (offset < node.length || (isEnd && offset === node.length)) return [node, offset];
+        offset -= node.length;
+      }
+      return null;
+    }
+    function restore() {
+      if (!saved) return;
+      var sel = window.getSelection();
+      if (!sel.isCollapsed) return;
+      // only reselect if the same text is still at the same place
+      if (saved.root.textContent.slice(saved.from, saved.to) !== saved.text) return;
+      var a = pointAt(saved.root, saved.from, false);
+      var b = pointAt(saved.root, saved.to, true);
+      if (a && b) sel.setBaseAndExtent(a[0], a[1], b[0], b[1]);
+    }
+    window.addEventListener("pointerdown", function (e) {
+      if (e.button !== 2) forget(); // a normal click: let the selection change as usual
+    }, true);
+    window.addEventListener("contextmenu", function (e) {
+      forget();
+      var root = metadiv && metadiv[0];
+      var sel = window.getSelection();
+      if (!root || currentTab !== "meta_menu" || !root.contains(e.target) || !sel.rangeCount || sel.isCollapsed) return;
+      var r = sel.getRangeAt(0);
+      if (!root.contains(r.commonAncestorContainer)) return;
+      var from = offsetOf(root, r.startContainer, r.startOffset);
+      var to = offsetOf(root, r.endContainer, r.endOffset);
+      saved = { root: root, from: from, to: to, text: root.textContent.slice(from, to) };
+      observer = new MutationObserver(restore); // runs right after the redraw
+      observer.observe(root, { subtree: true, childList: true, characterData: true });
+      timer = setTimeout(forget, 2000);
+    }, true);
+  }
+
   function bindGlobalHandlers() {
+    keepInfoSelection();
     $(window).on("resize.ystyle", function () {
       if (!isEnabled() || !document.body.classList.contains("ystyle-active")) return;
       clearTimeout(aspectResizeTimer);
