@@ -431,7 +431,9 @@
   // so YouTube's stylesheet renders the tabs exactly like its own buttons.
   var YT_BUTTON_CLASSES =
     "ytSpecButtonShapeNextHost ytSpecButtonShapeNextTonal ytSpecButtonShapeNextMono ytSpecButtonShapeNextSizeM " +
-    "ytSpecButtonShapeNextEnableBackdropFilterExperiment ytSpecButtonShapeNextMainstageIconSize " +
+    // Keep the backdrop-filter experiment disabled: it can force grayscale text
+    // antialiasing for inactive tabs in Firefox on Windows. No background is added.
+    "ytSpecButtonShapeNextMainstageIconSize " +
     "ytSpecButtonShapeNextMainstagePadding";
 
   // Fills a tab's label element with text, an icon, or both (setting "tab_display").
