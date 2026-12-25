@@ -1145,14 +1145,20 @@
     return tall ? Math.min(room, Math.floor(window.innerHeight * 0.75)) : room;
   }
 
-  function enforcePlayerSize(ratio, tall) {
+  // YouTube keeps hidden pages (Home, Search) in the document, and they have their own #primary
+  // and player containers. Always look inside the watch page, or we can measure a width of 0.
+  function primaryWidth(flexy) {
+    var primary = flexy.querySelector("#columns #primary");
+    return primary ? primary.clientWidth : window.innerWidth;
+  }
+
+  function enforcePlayerSize(flexy, ratio, tall) {
     var maxH = maxPlayerHeight(tall);
-    var primary = document.querySelector("#primary");
-    var availW = primary ? primary.clientWidth : window.innerWidth;
+    var availW = primaryWidth(flexy);
     var w = Math.min(Math.floor(maxH * ratio), availW);
     var h = Math.floor(w / ratio);
     SIZE_LAYERS.forEach(function (sel) {
-      var el = document.querySelector(sel);
+      var el = flexy.querySelector(sel);
       if (!el) return;
       rememberAndSet(el, "width", w + "px");
       rememberAndSet(el, "height", h + "px");
@@ -1198,15 +1204,15 @@
     // 4:3 and narrower are clamped to 75% of the window height because the page can't scroll.
     // Any other video is shrunk only if it would push the title and buttons off the screen.
     var tall = ratio <= 1.4;
-    var primary = document.querySelector("#primary");
-    var availW = primary ? primary.clientWidth : window.innerWidth;
+    var availW = primaryWidth(flexy);
+    if (availW <= 0) return; // not laid out yet: never size the player to 0, try again next tick
     var tooHigh = availW / ratio > maxPlayerHeight(false);
     var limit = !isFullscreen() && !flexy.hasAttribute("theater") && (tall || tooHigh);
     $("body").toggleClass("ystyle-tall-video", tall && limit);
     if (limit) {
       var before = box.style.width;
       lastTall = true;
-      enforcePlayerSize(ratio, tall);
+      enforcePlayerSize(flexy, ratio, tall);
       if (box.style.width !== before) nudgeResize(50); // let YouTube re-fit its controls
     } else if (lastTall !== false) {
       clearPlayerSize(isResizeEvent);
