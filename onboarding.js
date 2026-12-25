@@ -3,7 +3,7 @@
 (function () {
   "use strict";
 
-  var DEFAULTS = { default_tab: "2", menu_btn_style: "0", shortcuts_enabled: true, hide_shorts: false, tab_display: "both", tab_icons: YSB_DEFAULT_ICONS };
+  var DEFAULTS = { default_tab: "2", menu_btn_style: "0", tab_color: "white", shortcuts_enabled: true, hide_shorts: false, tab_display: "both", tab_icons: YSB_DEFAULT_ICONS };
   var TABS = [
     ["meta_menu", "Info"],
     ["comments_menu", "Comments"],
@@ -15,6 +15,14 @@
   var dots = document.getElementById("dots");
   var current = 0;
   var mode = "both";
+  var style = "0";
+  var color = "white";
+
+  // previews follow the system theme, like the rest of this page
+  var dark = window.matchMedia("(prefers-color-scheme: dark)");
+  function applyTheme() { document.documentElement.toggleAttribute("dark", dark.matches); }
+  dark.addEventListener("change", applyTheme);
+  applyTheme();
   var icons = YSB_NORMALIZE_ICONS(null);
 
   steps.forEach(function () {
@@ -26,15 +34,25 @@
   function drawBar(el, m, map) {
     map = map || icons;
     el.textContent = "";
+    var seg = style !== "0" && style !== "1";
+    var stacked = style === "expanding" || style === "stacked";
+    if (stacked) m = "both";
+    el.className = "bar ysb-bar" + (seg ? " ysb-track" : "");
+    el.setAttribute("data-ys-style", style);
+    el.setAttribute("data-ys-color", color);
     TABS.forEach(function (t, i) {
       var tab = document.createElement("div");
-      tab.className = "tab" + (i === 2 ? " sel" : "");
-      if (m !== "text") tab.insertAdjacentHTML("beforeend", YSB_ICON_SVG(t[0], "tabicon", map[t[0]]));
+      tab.className = "tab" + (seg ? " ysb-seg" : "") + (i === 2 ? " focused" : "");
+      var host = document.createElement("span");
+      host.className = "tabhost ysb-hasicon";
+      if (m !== "text") host.insertAdjacentHTML("beforeend", YSB_ICON_SVG(t[0], "tabicon", map[t[0]]));
       if (m !== "icon") {
         var s = document.createElement("span");
+        s.className = "ystyle-tablabel";
         s.textContent = t[1];
-        tab.appendChild(s);
+        host.appendChild(s);
       }
+      tab.appendChild(host);
       tab.title = t[1];
       el.appendChild(tab);
     });
@@ -62,20 +80,29 @@
     if (el) el.checked = true;
   }
 
-  drawBar(document.getElementById("introbar"), "both");
+  function redraw() {
+    drawBar(document.getElementById("introbar"), "both");
+    drawBar(document.getElementById("prevbar"), mode);
+    drawBar(document.getElementById("iconbar"), "both");
+  }
+  redraw();
 
   chrome.storage.local.get(DEFAULTS, function (s) {
     void chrome.runtime.lastError;
     s = s || DEFAULTS;
     mode = s.tab_display === "text" || s.tab_display === "icon" ? s.tab_display : "both";
     checkRadio("tab_display", mode);
-    checkRadio("default_tab", String(s.default_tab));
+    checkRadio("default_tab", String(s.default_tab) === "3" ? "2" : String(s.default_tab)); // "3" (List) is no longer offered
     checkRadio("menu_btn_style", String(s.menu_btn_style));
     document.getElementById("shortcuts").checked = s.shortcuts_enabled !== false;
     document.getElementById("shorts").checked = s.hide_shorts === true;
     icons = YSB_NORMALIZE_ICONS(s.tab_icons);
-    drawBar(document.getElementById("prevbar"), mode);
-    drawBar(document.getElementById("iconbar"), "both");
+    style = String(s.menu_btn_style);
+    if (!document.querySelector('input[name="menu_btn_style"][value="' + style + '"]')) style = "0";
+    color = s.tab_color === "red" ? "red" : "white";
+    checkRadio("menu_btn_style", style);
+    checkRadio("tab_color", color);
+    redraw();
     renderPicker();
   });
 
@@ -95,17 +122,17 @@
     renderPicker();
   });
 
-  ["tab_display", "default_tab", "menu_btn_style"].forEach(function (name) {
+  ["tab_display", "default_tab", "menu_btn_style", "tab_color"].forEach(function (name) {
     document.querySelectorAll('input[name="' + name + '"]').forEach(function (input) {
       input.addEventListener("change", function () {
         if (!input.checked) return;
         var u = {};
         u[name] = input.value;
         chrome.storage.local.set(u);
-        if (name === "tab_display") {
-          mode = input.value;
-          drawBar(document.getElementById("prevbar"), mode);
-        }
+        if (name === "tab_display") mode = input.value;
+        if (name === "menu_btn_style") style = input.value;
+        if (name === "tab_color") color = input.value;
+        redraw();
       });
     });
   });

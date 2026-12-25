@@ -24,7 +24,7 @@ tidy tabbed sidebar, so the page never needs to scroll while you watch.
   Plain keys only: browser shortcuts such as Ctrl+T or Alt+Left are never touched, and nothing fires while you type.
 - Looks like YouTube: the tabs use YouTube's own segmented-button style, including its gradient highlight (optional),
   or a simple flat style
-- Choose your default tab; switch the sidebar on or off from the toolbar popup, per browser, in one click
+- Choose your default tab and selected-tab color (**Default** follows YouTube's theme; **Red** is an accent option); switch the sidebar on or off from the toolbar popup
 
 **Privacy**
 No data is collected, stored remotely or sent anywhere. Settings stay in your browser. The extension makes no network
@@ -32,7 +32,7 @@ requests and runs only on youtube.com.
 
 Works on Firefox 140+ and Chrome, Edge and Brave.
 
-## Screenshots (docs/screenshots/, 1280x800) and captions
+## Screenshots (`Screenshot/`) and captions
 1. 01-sidebar-related.png - A sidebar next to the player: related videos always in view
 2. 02-info-tab.png - Read the description without scrolling
 3. 03-comments-tab.png - Comments beside the video
@@ -42,6 +42,7 @@ Works on Firefox 140+ and Chrome, Edge and Brave.
 7. 07-keyboard-shortcuts.png - Jump around YouTube with the keyboard
 8. 08-settings-popup.png - Settings in one click
 9. 09-button-styles.png - Pick the look of the tabs
+10. 10-onboarding-appearance.png - Onboarding tab-style preview, Default / Red selected-tab color, tab display and default tab
 
 ## Permission justifications (for the review forms)
 - `storage`: saves your settings (sidebar on/off, default tab, button style, shortcuts on/off) in your browser.
@@ -50,6 +51,6 @@ Works on Firefox 140+ and Chrome, Edge and Brave.
 - No remote code, no analytics, no network requests.
 
 ## Notes before submitting
-- Replace the generated screenshots with real captures if you can (see README, "Capturing real screenshots").
+- Keep store captures current when the popup or onboarding UI changes. Screenshots 08 and 10 show the updated settings and onboarding UI; the older YouTube-page captures should be refreshed when their underlying layout changes.
 - Firefox: `data_collection_permissions` declares "none"; the manifest requires Firefox 140+.
-- Add a license file and credit the project this was forked from.
+- Keep the license and attribution in sync with the repository README.

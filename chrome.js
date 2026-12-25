@@ -8,10 +8,13 @@
   var STYLE_TIGHT = 11;
   var STYLE_ORIG = 10;
   var BUTTON_STYLE_GOOGLE = "0";
+  var BUTTON_STYLE_SIMPLE = "1";
+  var TAB_STYLES = ["0", "1", "glass", "pill", "outline", "underline", "expanding", "stacked"];
   var DEFAULTS = {
     style: STYLE_TIGHT, // enabled out of the box
-    default_tab: "2", // 0 info, 1 comments, 2 related, 3 list
+    default_tab: "2", // 0 info, 1 comments, 2 related
     menu_btn_style: "0",
+    tab_color: "white", // selected tab: default theme color or red
     menu_gradient: true, // YouTube-style buttons get the same gradient overlay as YouTube's segmented buttons
     shortcuts_enabled: true,
     hide_shorts: false, // hide YouTube Shorts everywhere (button in the YouTube header + popup switch)
@@ -19,7 +22,7 @@
     tab_display: "both", // tab buttons show "text", an "icon", or "both"
     tab_icons: $.extend({}, YSB_DEFAULT_ICONS) // chosen icon per tab: {meta_menu: "info-circle", ...} (see icons.js)
   };
-  var DEFAULT_TAB_IDS = { "0": "meta_menu", "1": "comments_menu", "2": "recommend_menu", "3": "list_menu" };
+  var DEFAULT_TAB_IDS = { "0": "meta_menu", "1": "comments_menu", "2": "recommend_menu" };
   var MENU_TITLES = { comments: "Comments", related: "Related", meta: "Info", chat: "Chat", list: "List" };
   var S = $.extend({}, DEFAULTS);
 
@@ -27,7 +30,8 @@
     S.style = Number(S.style) === STYLE_ORIG ? STYLE_ORIG : STYLE_TIGHT;
     S.default_tab = String(S.default_tab);
     if (!DEFAULT_TAB_IDS[S.default_tab]) S.default_tab = DEFAULTS.default_tab;
-    S.menu_btn_style = String(S.menu_btn_style) === "1" ? "1" : "0";
+    S.menu_btn_style = TAB_STYLES.indexOf(String(S.menu_btn_style)) > -1 ? String(S.menu_btn_style) : "0";
+    S.tab_color = S.tab_color === "red" ? "red" : "white";
     S.menu_gradient = S.menu_gradient !== false;
     S.shortcuts_enabled = S.shortcuts_enabled !== false;
     S.hide_shorts = S.hide_shorts === true;
@@ -433,10 +437,11 @@
   // Fills a tab's label element with text, an icon, or both (setting "tab_display").
   // Tabs without an icon (docked YouTube panels) always show their text.
   function renderLabel(el, menuid, title) {
-    var mode = S.tab_display;
+    // Expanding and Stacked are defined by icon + name, so they ignore "tab_display"
+    var mode = S.menu_btn_style === "expanding" || S.menu_btn_style === "stacked" ? "both" : S.tab_display;
     var icon = YSB_ICON_SVG(menuid, null, S.tab_icons[menuid]);
     if (!icon) mode = "text";
-    el.addClass("ystyle-labelhost").empty();
+    el.addClass("ystyle-labelhost").toggleClass("ysb-hasicon", !!icon).empty();
     if (mode !== "text") el.append($(icon));
     if (mode !== "icon") el.append($("<span class='ystyle-tablabel'></span>").text(title));
     el.toggleClass("ystyle-iconly", mode === "icon");
@@ -475,7 +480,7 @@
     if (S.menu_btn_style === BUTTON_STYLE_GOOGLE) {
       mymenu.find(".menutxt").replaceWith(buildYouTubeButton(menuid, title));
     } else {
-      mymenu.addClass("btnstyle_a");
+      mymenu.addClass(S.menu_btn_style === BUTTON_STYLE_SIMPLE ? "btnstyle_a" : "ysb-seg");
       renderLabel(mymenu.find("span").first(), menuid, title);
     }
   }
@@ -997,6 +1002,8 @@
     var barHost = columnSecondary.find("#secondary-inner").first();
     if (barHost.length === 0) barHost = columnSecondary;
     barHost.prepend(menu);
+    menu.addClass("ysb-bar").attr({ "data-ys-style": S.menu_btn_style, "data-ys-color": S.tab_color });
+    menu.toggleClass("ysb-track", S.menu_btn_style !== BUTTON_STYLE_GOOGLE && S.menu_btn_style !== BUTTON_STYLE_SIMPLE);
     $("<br id='ystyle-menu-br'>").insertAfter(menu);
     if (S.menu_btn_style === BUTTON_STYLE_GOOGLE && S.menu_gradient) menu.append(makeLightShape());
     tabs = [];
@@ -1808,6 +1815,7 @@
       if (!touched) return;
       normalizeSettings();
       if (changes.hide_shorts) applyShorts();
+      if (changes.tab_color && menu) menu.attr("data-ys-color", S.tab_color);
       if ((changes.tab_display || changes.tab_icons) && built) relabelTabs();
       if (changes.style) {
         if (isEnabled()) onNavigate();

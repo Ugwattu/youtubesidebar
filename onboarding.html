@@ -23,9 +23,19 @@ p.lead{ color:var(--muted); margin-bottom:18px; }
 .bar{ display:flex; border:1px solid var(--border); border-radius:10px; overflow:hidden; margin:16px 0; }
 .tab{ flex:1; display:flex; align-items:center; justify-content:center; gap:6px; padding:11px 4px; font-size:14px; border-right:1px solid var(--border); min-width:0; }
 .tab:last-child{ border-right:0; }
-.tab.sel{ background:var(--accent); color:var(--on-accent); }
+.tab.focused:not(.ysb-seg){ background:var(--ysb-sel); color:var(--ysb-on); }
+.tabhost{ display:flex; align-items:center; justify-content:center; gap:6px; min-width:0; }
+.tabhost .ystyle-tablabel{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .tab svg, .tabicon{ width:18px; height:18px; flex:none; }
 .group{ margin:16px 0; }
+.choices.styles{ display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.choices.styles .choice{ min-width:0; }
+.choices.styles .choice span{ min-height:40px; display:flex; align-items:center; justify-content:center; padding:8px 6px; overflow-wrap:anywhere; }
+.sw{ display:inline-block; width:12px; height:12px; margin-right:7px; border-radius:50%; border:1px solid var(--muted); }
+.sw-white{ background:var(--fg); } .sw-red{ background:#ff0033; }
+.note{ margin-top:6px; font-size:12px; color:var(--muted); }
+.bar.ysb-track{ border:0; overflow:visible; }
+@media (max-width:480px){ .choices.styles{ grid-template-columns:repeat(2,minmax(0,1fr)); } }
 .group-title{ font-size:14px; font-weight:600; margin-bottom:8px; }
 .choices{ display:flex; gap:8px; flex-wrap:wrap; }
 .choice{ flex:1; min-width:90px; }
@@ -63,6 +73,7 @@ button.primary{ background:var(--accent); color:var(--on-accent); border-color:v
 button.link{ border:0; color:var(--muted); padding:9px 6px; }
 button:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
 </style>
+<link rel="stylesheet" href="tabstyles.css">
 </head>
 <body>
 <div class="wrap">
@@ -81,23 +92,43 @@ button:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
 
     <section class="step" data-step="1">
       <h1>How should tabs look?</h1>
-      <p class="lead">Pick what the tab buttons show. You can change this later from the extension popup.</p>
+      <p class="lead">Choose a tab style, the selected-tab color, and what each tab shows. You can change these any time from the extension popup.</p>
       <div class="bar" id="prevbar" aria-label="Preview of the tab bar"></div>
+      <div class="group">
+        <div class="group-title">Tab style</div>
+        <div class="choices styles">
+          <label class="choice"><input type="radio" name="menu_btn_style" value="0"><span>YouTube</span></label>
+          <label class="choice"><input type="radio" name="menu_btn_style" value="1"><span>Simple</span></label>
+          <label class="choice"><input type="radio" name="menu_btn_style" value="glass"><span>Glass</span></label>
+          <label class="choice"><input type="radio" name="menu_btn_style" value="pill"><span>Pill</span></label>
+          <label class="choice"><input type="radio" name="menu_btn_style" value="outline"><span>Outline</span></label>
+          <label class="choice"><input type="radio" name="menu_btn_style" value="underline"><span>Underline</span></label>
+          <label class="choice"><input type="radio" name="menu_btn_style" value="expanding"><span>Expanding</span></label>
+          <label class="choice"><input type="radio" name="menu_btn_style" value="stacked"><span>Stacked</span></label>
+        </div>
+      </div>
+      <div class="group">
+        <div class="group-title">Selected tab color</div>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="tab_color" value="white"><span><i class="sw sw-white"></i>Default</span></label>
+          <label class="choice"><input type="radio" name="tab_color" value="red"><span><i class="sw sw-red"></i>Red</span></label>
+        </div>
+      </div>
       <div class="group">
         <div class="group-title">Tab display</div>
         <div class="choices">
           <label class="choice"><input type="radio" name="tab_display" value="text"><span>Text</span></label>
           <label class="choice"><input type="radio" name="tab_display" value="icon"><span>Icon</span></label>
-          <label class="choice"><input type="radio" name="tab_display" value="both"><span>Icon + text</span></label>
+          <label class="choice"><input type="radio" name="tab_display" value="both"><span>Both</span></label>
         </div>
+        <p class="note">Expanding and Stacked always use icons and names.</p>
       </div>
       <div class="group">
-        <div class="group-title">Tab that opens first</div>
+        <div class="group-title">Default Tab</div>
         <div class="choices">
           <label class="choice"><input type="radio" name="default_tab" value="0"><span>Info</span></label>
           <label class="choice"><input type="radio" name="default_tab" value="1"><span>Comments</span></label>
           <label class="choice"><input type="radio" name="default_tab" value="2"><span>Related</span></label>
-          <label class="choice"><input type="radio" name="default_tab" value="3"><span>List</span></label>
         </div>
       </div>
     </section>
@@ -120,13 +151,6 @@ button:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
       <div class="row">
         <div>Hide YouTube Shorts<small>Removes Shorts from the menu, Home, search and channels.</small></div>
         <label class="switch"><input type="checkbox" id="shorts" aria-label="Hide YouTube Shorts"><span class="slider"></span></label>
-      </div>
-      <div class="group">
-        <div class="group-title">Button style</div>
-        <div class="choices">
-          <label class="choice"><input type="radio" name="menu_btn_style" value="0"><span>YouTube</span></label>
-          <label class="choice"><input type="radio" name="menu_btn_style" value="1"><span>Simple</span></label>
-        </div>
       </div>
     </section>
 

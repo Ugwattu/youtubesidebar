@@ -1,0 +1,33 @@
+/* Tab styles and selected-tab color. Shared by the YouTube page and the welcome page. */
+.ysb-bar { --ysb-sel:#0f0f0f; --ysb-on:#fff; --ysb-fg:#0f0f0f; --ysb-track:#f2f2f2; --ysb-line:rgba(0,0,0,.14); --ysb-page:#fff; }
+html[dark] .ysb-bar { --ysb-sel:#fff; --ysb-on:#0f0f0f; --ysb-fg:#f1f1f1; --ysb-track:#272727; --ysb-line:rgba(255,255,255,.18); --ysb-page:#0f0f0f; }
+.ysb-bar.ysb-bar[data-ys-color="red"] { --ysb-sel:#ff0033; --ysb-on:#fff; }
+
+/* the track is drawn behind the tabs, so the bar keeps its size */
+.ysb-bar.ysb-track { position:relative; }
+.ysb-track::before { content:""; position:absolute; inset:0 0 var(--ysb-gap,0px) 0; box-sizing:border-box; border-radius:999px; background:var(--ysb-track); pointer-events:none; }
+.ysb-bar.ysb-track > .ysb-seg { position:relative; display:flex; flex:1 1 auto; align-items:center; justify-content:center; min-width:0; height:38px; margin:3px; padding:0 4px; border:0; border-radius:999px; background:none; color:var(--ysb-fg); font:500 14px Roboto,Arial,sans-serif; cursor:pointer; }
+.ysb-bar.ysb-track > .ysb-seg.focused { background:var(--ysb-sel); color:var(--ysb-on); }
+
+/* dividers: Glass and Outline, never next to the selected tab */
+.ysb-bar[data-ys-style="glass"] > .ysb-seg ~ .ysb-seg:not(.focused)::before,
+.ysb-bar[data-ys-style="outline"] > .ysb-seg ~ .ysb-seg:not(.focused)::before { content:""; position:absolute; left:-3px; top:9px; bottom:9px; width:1px; background:var(--ysb-line); }
+.ysb-bar[data-ys-style] > .ysb-seg.focused + .ysb-seg::before { display:none; }
+
+.ysb-bar[data-ys-style="glass"]::before { border:1px solid var(--ysb-line); box-shadow:inset 0 1px 0 var(--ysb-line); }
+.ysb-bar[data-ys-style="outline"]::before { background:var(--ysb-page); border:1px solid var(--ysb-line); border-radius:12px; }
+.ysb-bar.ysb-track[data-ys-style="outline"] > .ysb-seg { border-radius:8px; }
+
+.ysb-bar[data-ys-style="underline"]::before { background:none; border-radius:0; border-bottom:1px solid var(--ysb-line); }
+.ysb-bar.ysb-track[data-ys-style="underline"] > .ysb-seg { margin:0; height:44px; border-radius:0; }
+.ysb-bar.ysb-track[data-ys-style="underline"] > .ysb-seg.focused { background:none; color:var(--ysb-fg); box-shadow:inset 0 -3px 0 var(--ysb-sel); }
+
+.ysb-bar.ysb-track[data-ys-style="expanding"] > .ysb-seg.focused { flex-grow:2.5; }
+.ysb-bar[data-ys-style="expanding"] > .ysb-seg:not(.focused) .ysb-hasicon > .ystyle-tablabel { display:none; }
+
+.ysb-bar[data-ys-style="stacked"]::before { border-radius:14px; }
+.ysb-bar.ysb-track[data-ys-style="stacked"] > .ysb-seg { height:52px; border-radius:8px; font-size:12px; }
+.ysb-bar[data-ys-style="stacked"] .ysb-hasicon { flex-direction:column; gap:3px !important; }
+
+/* on YouTube each label has a wrapper: as inline-block it sat on the text baseline, pushing the label above centre */
+#youtubestyle_menu_bar.ysb-track > .ysb-seg > div.menutxt { display:flex; align-items:center; justify-content:center; min-width:0; margin:0; }

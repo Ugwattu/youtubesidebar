@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "YouTube Sidebar",
   "short_name": "YouTube Sidebar",
-  "version": "4.5.6",
+  "version": "4.5.7",
   "description": "Fork of youstyle - Info, Comments, Related, Chapters, Transcript, Ask, Playlist and Chat in a sidebar, plus keyboard shortcuts.",
   "icons": {
     "16": "images/youtubesidebar16.png",
@@ -32,7 +32,8 @@
         "shortcuts.js"
       ],
       "css": [
-        "youtubestyle.css"
+        "youtubestyle.css",
+        "tabstyles.css"
       ],
       "run_at": "document_idle"
     }

@@ -226,6 +226,15 @@ body.ystyle-active ytd-watch-flexy #primary.ytd-watch-flexy {
   text-overflow: ellipsis;
 }
 
+/* ===== selected tab color and tab styles (tabstyles.css) ===== */
+#youtubestyle_menu_bar { --ysb-gap: 10px; }
+#youtubestyle_menu_bar > .ys_menu.focused > button.menutxt,
+#youtubestyle_menu_bar > .ys_menu.btnstyle_a.focused {
+  background: var(--ysb-sel) !important;
+  color: var(--ysb-on) !important;
+}
+#youtubestyle_menu_bar.ysb-track { padding-bottom: 10px; }
+
 /* ===== Info tab repair: only added when the description rendered with zero height ===== */
 .ystyle-meta-force ytd-text-inline-expander,
 .ystyle-meta-force #description,

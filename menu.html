@@ -19,6 +19,7 @@ body{
 }
 .header{ margin-bottom:12px; }
 .header h1{ font-size:16px; font-weight:600; }
+h2{ font-size:12px; font-weight:600; color:var(--muted); margin:0 2px 5px; }
 .card{
     background:var(--card); border:1px solid var(--border);
     border-radius:10px; padding:10px; margin-bottom:10px;
@@ -70,28 +71,89 @@ details.card > summary:focus-visible{ outline:2px solid var(--accent); outline-o
 </head>
 <body>
 
-<div class="header"><h1>YouTube Sidebar</h1></div>
-
-<div class="card">
-    <div class="row">
-        <span>Sidebar enabled</span>
-        <label class="switch">
-            <input id="toggleswitcher" type="checkbox" aria-label="Sidebar enabled">
-            <span class="slider"></span>
-        </label>
-    </div>
+<div class="header">
+    <h1>YouTube Sidebar</h1>
 </div>
 
 <div class="card">
     <div class="row">
-        <span>Keyboard shortcuts</span>
-        <label class="switch">
-            <input id="shortcutswitcher" type="checkbox" aria-label="Keyboard shortcuts">
-            <span class="slider"></span>
-        </label>
+        <span>Sidebar enabled</span>
+        <label class="switch"><input id="toggleswitcher" type="checkbox" aria-label="Sidebar enabled"><span class="slider"></span></label>
     </div>
-    <div class="hint">Plain keys only. Browser shortcuts (Ctrl/Alt/Cmd combos) are never touched.</div>
-    <details style="margin-top:8px">
+    <div class="ysb-section">
+    <div class="row">
+        <span>Hide YouTube Shorts</span>
+        <label class="switch"><input id="shortsswitcher" type="checkbox" aria-label="Hide YouTube Shorts"><span class="slider"></span></label>
+    </div>
+    <div class="hint">In the menu, Home, search, channels and related videos.</div>
+    </div>
+</div>
+
+<h2>Tabs</h2>
+<div class="card">
+    <div class="section-title">Default Tab</div>
+    <div class="radio-grid" style="grid-template-columns:repeat(3,auto)">
+        <label class="option"><input type="radio" name="default_tab" value="0"><span>Info</span></label>
+        <label class="option"><input type="radio" name="default_tab" value="1"><span>Comments</span></label>
+        <label class="option"><input type="radio" name="default_tab" value="2"><span>Related</span></label>
+    </div>
+    <div class="ysb-section">
+    <div class="section-title">Show</div>
+    <div class="radio-grid" style="grid-template-columns:repeat(3,auto)">
+        <label class="option"><input type="radio" name="tab_display" value="text"><span>Text</span></label>
+        <label class="option"><input type="radio" name="tab_display" value="icon"><span>Icon</span></label>
+        <label class="option"><input type="radio" name="tab_display" value="both"><span>Both</span></label>
+    </div>
+    </div>
+</div>
+
+<h2>Appearance</h2>
+<div class="card">
+    <div class="section-title">Tab style</div>
+    <div class="radio-grid" style="grid-template-columns:repeat(3,auto)">
+        <label class="option"><input type="radio" name="menu_btn_style" value="0"><span>YouTube</span></label>
+        <label class="option"><input type="radio" name="menu_btn_style" value="1"><span>Simple</span></label>
+        <label class="option"><input type="radio" name="menu_btn_style" value="glass"><span>Glass</span></label>
+        <label class="option"><input type="radio" name="menu_btn_style" value="pill"><span>Pill</span></label>
+        <label class="option"><input type="radio" name="menu_btn_style" value="outline"><span>Outline</span></label>
+        <label class="option"><input type="radio" name="menu_btn_style" value="underline"><span>Underline</span></label>
+        <label class="option"><input type="radio" name="menu_btn_style" value="expanding"><span>Expanding</span></label>
+        <label class="option"><input type="radio" name="menu_btn_style" value="stacked"><span>Stacked</span></label>
+    </div>
+    <label class="option" style="margin-top:8px"><input type="checkbox" id="gradientswitcher"><span>Gradient highlight (YouTube style)</span></label>
+    <div class="hint">Expanding and Stacked always use icons and names.</div>
+    <div class="ysb-section">
+    <div class="section-title">Selected tab color</div>
+    <div class="radio-grid" style="grid-template-columns:repeat(2,auto)">
+        <label class="option"><input type="radio" name="tab_color" value="white"><span>Default</span></label>
+        <label class="option"><input type="radio" name="tab_color" value="red"><span>Red</span></label>
+    </div>
+    <div class="hint">Default follows YouTube’s theme: dark in light mode and light in dark mode.</div>
+    </div>
+</div>
+<details class="card">
+    <summary>Tab icons</summary>
+    <div class="ysb-section">
+        <div id="iconpicker"></div>
+        <div class="hint">Shown with Icon, Both, Expanding and Stacked. <a href="#" id="reseticons">Reset icons</a></div>
+    </div>
+</details>
+
+<h2>Keyboard</h2>
+<div class="card">
+    <div class="row">
+        <span>Keyboard shortcuts</span>
+        <label class="switch"><input id="shortcutswitcher" type="checkbox" aria-label="Keyboard shortcuts"><span class="slider"></span></label>
+    </div>
+    <div class="hint">Plain keys only. Ctrl, Alt and Cmd combos are never touched.</div>
+    <div class="ysb-section">
+    <div class="section-title">Tab scrolling</div>
+    <div class="radio-grid" style="grid-template-columns:repeat(2,auto)">
+        <label class="option"><input type="radio" name="scroll_mode" value="smooth"><span>Smooth</span></label>
+        <label class="option"><input type="radio" name="scroll_mode" value="normal"><span>Normal</span></label>
+    </div>
+    </div>
+    <details class="ysb-section">
         <summary>Show shortcuts</summary>
         <table class="keys">
             <tr><td><kbd>G</kbd> then <kbd>H</kbd></td><td>Home</td></tr>
@@ -111,64 +173,6 @@ details.card > summary:focus-visible{ outline:2px solid var(--accent); outline-o
         </table>
     </details>
 </div>
-
-<div class="card">
-    <div class="row">
-        <span>Hide YouTube Shorts</span>
-        <label class="switch">
-            <input id="shortsswitcher" type="checkbox" aria-label="Hide YouTube Shorts">
-            <span class="slider"></span>
-        </label>
-    </div>
-    <div class="hint">Hides Shorts in the menu, Home, search, channels and related videos.</div>
-</div>
-
-<div class="card">
-    <div class="section-title">Default Tab</div>
-    <div class="radio-grid">
-        <label class="option"><input type="radio" name="default_tab" value="0"><span>Info</span></label>
-        <label class="option"><input type="radio" name="default_tab" value="1"><span>Comments</span></label>
-        <label class="option"><input type="radio" name="default_tab" value="2"><span>Related</span></label>
-        <label class="option"><input type="radio" name="default_tab" value="3"><span>List</span></label>
-    </div>
-</div>
-
-<div class="card">
-    <div class="section-title">Tab display</div>
-    <div class="radio-grid" style="grid-template-columns:1fr 1fr 1fr">
-        <label class="option"><input type="radio" name="tab_display" value="text"><span>Text</span></label>
-        <label class="option"><input type="radio" name="tab_display" value="icon"><span>Icon</span></label>
-        <label class="option"><input type="radio" name="tab_display" value="both"><span>Both</span></label>
-    </div>
-    <div class="hint">What the Info, Comments, Related, List and Chat tabs show.</div>
-</div>
-
-<details class="card" id="ysb-more">
-    <summary>Advanced settings</summary>
-
-    <div class="ysb-section">
-        <div class="section-title">Tab icons</div>
-        <div id="iconpicker"></div>
-        <div class="hint">Shown when Tab display is Icon or Both. <a href="#" id="reseticons">Reset icons</a></div>
-    </div>
-
-    <div class="ysb-section">
-        <div class="section-title">Button Style</div>
-        <div class="radio-grid">
-            <label class="option"><input type="radio" name="menu_btn_style" value="0"><span>YouTube</span></label>
-            <label class="option"><input type="radio" name="menu_btn_style" value="1"><span>Simple</span></label>
-        </div>
-        <label class="option" style="margin-top:8px"><input type="checkbox" id="gradientswitcher"><span>Gradient highlight (YouTube style)</span></label>
-    </div>
-
-    <div class="ysb-section">
-        <div class="section-title">Keyboard tab scrolling</div>
-        <div class="radio-grid">
-            <label class="option"><input type="radio" name="scroll_mode" value="smooth"><span>Smooth</span></label>
-            <label class="option"><input type="radio" name="scroll_mode" value="normal"><span>Normal</span></label>
-        </div>
-    </div>
-</details>
 
 <div class="footer">
     <a href="#" id="tourlink">Quick tour</a>
