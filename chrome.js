@@ -195,7 +195,8 @@
     var h = sidebarHeight + "px";
     sidebardiv.children(".ystyle_tab").css({ height: h, "overflow-y": "auto" });
     tabs.forEach(function (t) {
-      if (t.mode !== "overlay") t.div.css({ height: h, "overflow-y": "auto" });
+      if (t.mode === "dock-native") t.div.css({ height: h, "overflow-y": "hidden" });
+      else if (t.mode !== "overlay") t.div.css({ height: h, "overflow-y": "auto" });
     });
     if (playlistdiv.length) playlistdiv.css("--ytd-watch-flexy-panel-max-height", h);
     layoutChat();
@@ -306,9 +307,20 @@
 
   function autoExpandMeta() {
     // YouTube may still be laying the description out right after the tab is shown: retry a few times
-    [50, 600, 1600].forEach(function (delay) {
+    [50, 400, 1200].forEach(function (delay) {
       setTimeout(function () {
         if (currentTab !== "meta_menu") return;
+        var t = tabById("meta_menu");
+        if (t && isNativeDrawerTab(t) && t.panel) {
+          var exp = t.panel.querySelector("ytd-text-inline-expander");
+          if (exp && !exp.hasAttribute("is-expanded")) {
+            var btn = exp.querySelector("tp-yt-paper-button#expand, #expand");
+            if (btn && !btn.hidden && btn.offsetParent !== null && typeof btn.click === "function") {
+              btn.click();
+            }
+          }
+          return;
+        }
         healMeta();
         if (!metadiv) return;
         var expand = metadiv.find("#expand, #expand-button, ytd-text-inline-expander[collapsed], #description-inline-expander[collapsed]");
@@ -366,7 +378,7 @@
   function showOnly(menuid) {
     tabs.forEach(function (t) {
       var active = t.menuid === menuid;
-      if (t.mode === "tab") {
+      if (t.mode === "tab" || t.mode === "dock-native") {
         if (active) t.div.css("overflow-x", "hidden").show();
         else t.div.hide();
       } else if (t.mode === "swap") {
@@ -491,7 +503,7 @@
     // cfg: div, placeholder, menuid, title, mode, onShow
     var thediv = cfg.div;
     if (cfg.placeholder) cfg.placeholder.insertBefore(thediv);
-    if (cfg.mode === "tab") thediv.detach().appendTo(sidebardiv);
+    if (cfg.mode === "tab" || cfg.mode === "dock-native") thediv.detach().appendTo(sidebardiv);
     thediv.hide();
     thediv.addClass("ystyle_tab");
 
@@ -545,6 +557,25 @@
 
   function addMetaTab() {
     if (tabById("meta_menu")) return false;
+    var drawer = findNativeDrawer("meta_menu");
+    if (drawer) {
+      var box = $("<div class='ystyle-dockbox ystyle-native-box'></div>");
+      tablizeDiv({
+        div: box,
+        menuid: "meta_menu",
+        title: MENU_TITLES.meta,
+        mode: "dock-native",
+        onShow: function () {
+          layoutDocks();
+          autoExpandMeta();
+        }
+      });
+      var mt = tabById("meta_menu");
+      mt.panel = drawer;
+      mt.origVis = drawer.getAttribute("visibility");
+      mt.origFs = drawer.hasAttribute("is-fullscreen");
+      return true;
+    }
     var found = queryMeta();
     if (!found) return false;
     desdiv = found.des;
@@ -630,8 +661,10 @@
 
   function healMeta() {
     if (!built) return;
-    refreshMetaTab();
     var t = tabById("meta_menu");
+    if (t && isNativeDrawerTab(t)) return;
+    refreshMetaTab();
+    t = tabById("meta_menu");
     if (!t || currentTab !== "meta_menu") return;
     var exp = t.div.find("ytd-text-inline-expander").first();
     if (exp.length === 0) return;
@@ -672,7 +705,7 @@
       moved = true;
     }
     tabs.forEach(function (t) {
-      if (t.menuid === currentTab || isTempTab(t) || t.mode === "tab") return;
+      if (t.menuid === currentTab || isTempTab(t) || t.mode === "tab" || t.mode === "dock-native") return;
       // inactive playlist / info / chat blocks that YouTube made visible again
       if (t.div.css("display") !== "none") {
         t.div.css("display", "none");
@@ -680,6 +713,7 @@
       }
     });
     if (cur && cur.mode === "overlay") layoutChat();
+    if (cur && isNativeDrawerTab(cur)) layoutDocks();
     if (moved) applyHeights();
   }
 
@@ -718,14 +752,50 @@
 
   var PANEL_SEL = "ytd-watch-flexy ytd-engagement-panel-section-list-renderer";
   var PANEL_OPEN = "ENGAGEMENT_PANEL_VISIBILITY_EXPANDED";
+  var PANEL_HIDDEN = "ENGAGEMENT_PANEL_VISIBILITY_HIDDEN";
+  var NATIVE_DRAWER_IDS = {
+    meta_menu: "engagement-panel-structured-description",
+    comments_menu: "engagement-panel-comments-section"
+  };
   var DOCK_PROPS = [
-    "position", "top", "left", "width", "height", "max-height", "z-index", "margin", "display", "overflow",
-    "border-radius"
+    "position", "top", "left", "width", "height", "max-height", "z-index", "margin", "display", "flex-direction",
+    "overflow", "border-radius"
   ];
   var lastPermTab = null;
 
+  function isNativeDrawerTab(t) {
+    return !!(t && t.mode === "dock-native");
+  }
+
   function isTempTab(t) {
-    return !!(t && t.panel);
+    return !!(t && t.panel && t.mode !== "dock-native");
+  }
+
+  function findNativeDrawer(menuid) {
+    var targetId = NATIVE_DRAWER_IDS[menuid];
+    if (!targetId) return null;
+    var fs = document.querySelector('#panels-full-bleed-container ytd-engagement-panel-section-list-renderer[target-id="' + targetId + '"]');
+    if (fs) return fs;
+    return document.querySelector('ytd-watch-flexy ytd-engagement-panel-section-list-renderer[target-id="' + targetId + '"]');
+  }
+
+  function releaseNativeDrawers() {
+    tabs.forEach(function (t) {
+      if (!isNativeDrawerTab(t) || !t.panel) return;
+      DOCK_PROPS.forEach(function (prop) { t.panel.style.removeProperty(prop); });
+      t.panel.classList.remove("ystyle-dock", "ystyle-dock-off");
+    });
+  }
+
+  function restoreNativeDrawer(t) {
+    if (!isNativeDrawerTab(t) || !t.panel) return;
+    var p = t.panel;
+    DOCK_PROPS.forEach(function (prop) { p.style.removeProperty(prop); });
+    p.classList.remove("ystyle-dock", "ystyle-dock-off");
+    if (t.origVis !== undefined && t.origVis !== null) p.setAttribute("visibility", t.origVis);
+    else p.removeAttribute("visibility");
+    if (t.origFs) p.setAttribute("is-fullscreen", "");
+    else p.removeAttribute("is-fullscreen");
   }
 
   function panelTitle(p) {
@@ -746,13 +816,35 @@
   }
 
   function layoutDocks() {
+    if (isFullscreen()) {
+      releaseNativeDrawers();
+      return;
+    }
     tabs.forEach(function (t) {
-      if (!isTempTab(t)) return;
+      if (!t.panel) return;
+      if (isNativeDrawerTab(t) && !document.documentElement.contains(t.panel)) {
+        var fresh = findNativeDrawer(t.menuid);
+        if (fresh) {
+          t.panel = fresh;
+          t.origVis = fresh.getAttribute("visibility");
+          t.origFs = fresh.hasAttribute("is-fullscreen");
+        }
+      }
       var p = t.panel;
       if (t.menuid !== currentTab) {
         DOCK_PROPS.forEach(function (prop) { p.style.removeProperty(prop); });
+        p.classList.remove("ystyle-dock");
         p.classList.add("ystyle-dock-off");
+        if (isNativeDrawerTab(t) && p.getAttribute("visibility") === PANEL_OPEN) {
+          p.setAttribute("visibility", PANEL_HIDDEN);
+        }
         return;
+      }
+      if (isNativeDrawerTab(t)) {
+        p.setAttribute("is-fullscreen", "");
+        if (p.getAttribute("visibility") !== PANEL_OPEN) {
+          p.setAttribute("visibility", PANEL_OPEN);
+        }
       }
       p.classList.remove("ystyle-dock-off");
       p.classList.add("ystyle-dock");
@@ -766,7 +858,8 @@
       s.setProperty("max-height", sidebarHeight + "px", "important");
       s.setProperty("z-index", "9999", "important");
       s.setProperty("margin", "0", "important");
-      s.setProperty("display", "block", "important");
+      s.setProperty("display", "flex", "important");
+      s.setProperty("flex-direction", "column", "important");
       s.setProperty("overflow", "hidden", "important");
       s.setProperty("border-radius", "12px", "important");
     });
@@ -837,7 +930,9 @@
     });
     // panels the user just opened
     $(PANEL_SEL + '[visibility="' + PANEL_OPEN + '"]').each(function () {
-      if (/comments/i.test(this.getAttribute("target-id") || "")) return; // comments have their own tab
+      var tid = this.getAttribute("target-id") || "";
+      if (/comments/i.test(tid)) return; // comments have their own tab
+      if (tid === NATIVE_DRAWER_IDS.meta_menu && isNativeDrawerTab(tabById("meta_menu"))) return;
       var docked = tabs.some(function (t) { return t.panel === this; }, this);
       if (!docked) {
         dockPanel(this);
@@ -953,6 +1048,8 @@
     $("#youtubestyle_menu_bar").remove();
     $("#comments_holder_old, #meta_holder_old, #playlist_holder_old, #chat_holder_old").remove();
     dropTempTabs(false);
+    releaseNativeDrawers();
+    $(".ystyle-native-box").remove();
     $(".ystyle_temp").remove();
     $("#ystyle-menu-br").remove();
     metaForcedFor = null;
@@ -1014,15 +1111,30 @@
 
     addMetaTab();
 
-    tablizeDiv({
-      div: commentsdiv,
-      placeholder: $("<div id='comments_holder_old'></div>"),
-      menuid: "comments_menu",
-      title: MENU_TITLES.comments,
-      mode: "tab",
-      onShow: kickComments
-    });
-    commentsdiv.removeClass("ytd-watch");
+    var commentsDrawer = findNativeDrawer("comments_menu");
+    if (commentsDrawer) {
+      tablizeDiv({
+        div: $("<div class='ystyle-dockbox ystyle-native-box'></div>"),
+        menuid: "comments_menu",
+        title: MENU_TITLES.comments,
+        mode: "dock-native",
+        onShow: layoutDocks
+      });
+      var ct = tabById("comments_menu");
+      ct.panel = commentsDrawer;
+      ct.origVis = commentsDrawer.getAttribute("visibility");
+      ct.origFs = commentsDrawer.hasAttribute("is-fullscreen");
+    } else {
+      tablizeDiv({
+        div: commentsdiv,
+        placeholder: $("<div id='comments_holder_old'></div>"),
+        menuid: "comments_menu",
+        title: MENU_TITLES.comments,
+        mode: "tab",
+        onShow: kickComments
+      });
+      commentsdiv.removeClass("ytd-watch");
+    }
 
     tablizeDiv({
       div: recommendsdiv,
@@ -1079,14 +1191,23 @@
     }
     $("#chat_holder_old").remove();
 
-    $("#comments_holder_old").replaceWith(commentsdiv);
-    commentsdiv.addClass("ytd-watch").removeClass("ystyle_tab")
-      .css({ display: "", height: "", "overflow-y": "", "overflow-x": "" });
+    var ct = tabById("comments_menu");
+    if (isNativeDrawerTab(ct)) {
+      restoreNativeDrawer(ct);
+    } else if ($("#comments_holder_old").length) {
+      $("#comments_holder_old").replaceWith(commentsdiv);
+      commentsdiv.addClass("ytd-watch").removeClass("ystyle_tab")
+        .css({ display: "", height: "", "overflow-y": "", "overflow-x": "" });
+    }
 
     var meta = tabById("meta_menu");
     if (meta) {
-      $("#meta_holder_old").replaceWith(meta.div);
-      meta.div.removeClass("ystyle_tab").css({ display: "", height: "", "overflow-y": "", "overflow-x": "" });
+      if (isNativeDrawerTab(meta)) {
+        restoreNativeDrawer(meta);
+      } else if ($("#meta_holder_old").length) {
+        $("#meta_holder_old").replaceWith(meta.div);
+        meta.div.removeClass("ystyle_tab").css({ display: "", height: "", "overflow-y": "", "overflow-x": "" });
+      }
     }
     var list = tabById("list_menu");
     if (list) {
@@ -1315,7 +1436,10 @@
       setTimeout(function () {
         lastTall = null;
         applyAspect(false); // fullscreen: only undoes our own tall-video sizing, otherwise a no-op
-        if (isFullscreen()) return; // leave YouTube's fullscreen layout completely alone
+        if (isFullscreen()) {
+          releaseNativeDrawers();
+          return; // leave YouTube's fullscreen layout completely alone
+        }
         applySidebarWidth();
         applyHeights();
       }, 250);
@@ -1769,9 +1893,46 @@
     scrollTab: function (dir) {
       if (!isEnabled() || !built || !isWatchPage()) return false;
       var t = tabById(currentTab);
-      if (!t || t.mode === "overlay" || isTempTab(t)) return false;
-      var el = t.div[0];
-      if (!el || el.scrollHeight <= el.clientHeight + 1) return false;
+      if (!t || t.mode === "overlay") return false;
+      function canScroll(node) {
+        if (!node || node.clientHeight <= 0) return false;
+        return node.scrollHeight > node.clientHeight + 1;
+      }
+      function isOverflowScrollable(node) {
+        var oy = window.getComputedStyle(node).overflowY;
+        return oy === "auto" || oy === "scroll" || oy === "overlay";
+      }
+      var candidates = [];
+      if (t.panel && isNativeDrawerTab(t)) {
+        var pContent = t.panel.querySelector("#content");
+        if (pContent) candidates.push(pContent);
+        candidates.push(t.panel);
+        var pInner = t.panel.querySelectorAll("ytd-section-list-renderer, ytd-structured-description-content-renderer, #contents");
+        for (var i = 0; i < pInner.length; i++) candidates.push(pInner[i]);
+      } else if (t.menuid === "list_menu" && t.div && t.div[0]) {
+        var root = t.div[0];
+        var listInner = root.querySelectorAll("#items, .playlist-items, #container");
+        for (var j = 0; j < listInner.length; j++) candidates.push(listInner[j]);
+        candidates.push(root);
+      } else if (t.div && t.div[0]) {
+        candidates.push(t.div[0]);
+      }
+      var el = null;
+      for (var k = 0; k < candidates.length; k++) {
+        if (canScroll(candidates[k]) && isOverflowScrollable(candidates[k])) {
+          el = candidates[k];
+          break;
+        }
+      }
+      if (!el) {
+        for (var m = 0; m < candidates.length; m++) {
+          if (canScroll(candidates[m])) {
+            el = candidates[m];
+            break;
+          }
+        }
+      }
+      if (!el) return false;
       el.scrollBy({ top: dir * Math.round(el.clientHeight * 0.8), behavior: S.scroll_mode === "normal" ? "auto" : "smooth" });
       return true;
     },
@@ -1780,6 +1941,50 @@
     },
     loopClear: function () {
       return isWatchPage() && loopClear();
+    },
+    focusComment: function () {
+      if (!isEnabled() || !built || !isWatchPage()) return false;
+      var t = tabById("comments_menu");
+      if (!t) return false;
+      if (currentTab !== "comments_menu") {
+        activateTab("comments_menu", true);
+      }
+      function tryFocus() {
+        var root = (isNativeDrawerTab(t) && t.panel) ? t.panel : (t.div && t.div[0]) || commentsdiv[0];
+        if (!root) return false;
+        var editor = root.querySelector(
+          "ytd-commentbox #contenteditable-root, ytd-comment-simplebox-renderer #contenteditable-root, " +
+          "ytd-commentbox div[contenteditable='true'], ytd-commentbox textarea"
+        );
+        if (editor && editor.offsetParent !== null) {
+          editor.focus();
+          return true;
+        }
+        var placeholder = root.querySelector(
+          "#simplebox-placeholder, ytd-comment-simplebox-renderer #placeholder-area, " +
+          "ytd-comment-simplebox-renderer [role='textbox']"
+        );
+        if (placeholder) {
+          if (typeof placeholder.scrollIntoView === "function") {
+            placeholder.scrollIntoView({ block: "nearest" });
+          }
+          if (typeof placeholder.click === "function") placeholder.click();
+          setTimeout(function () {
+            var box = root.querySelector(
+              "ytd-commentbox #contenteditable-root, ytd-comment-simplebox-renderer #contenteditable-root, " +
+              "ytd-commentbox div[contenteditable='true'], ytd-commentbox textarea"
+            );
+            if (box) box.focus();
+          }, 80);
+          return true;
+        }
+        return false;
+      }
+      if (!tryFocus()) {
+        setTimeout(tryFocus, 200);
+        setTimeout(tryFocus, 500);
+      }
+      return true;
     }
   };
 

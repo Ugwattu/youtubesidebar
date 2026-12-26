@@ -251,14 +251,67 @@ body.ystyle-active ytd-watch-flexy #primary.ytd-watch-flexy {
   -webkit-line-clamp: unset !important;
 }
 
+/* ===== Hide normal-mode description & comments below player when extension is active ===== */
+body.ystyle-active ytd-watch-flexy:not([fullscreen]) #primary #below #bottom-row,
+body.ystyle-active ytd-watch-flexy:not([fullscreen]) #primary #comments {
+  display: none !important;
+}
+
+/* ===== Native docked engagement panels: flex column so #content scrolls & #footer stays visible ===== */
+body.ystyle-active ytd-watch-flexy ytd-engagement-panel-section-list-renderer.ystyle-dock {
+  display: flex !important;
+  flex-direction: column !important;
+}
+body.ystyle-active ytd-watch-flexy ytd-engagement-panel-section-list-renderer.ystyle-dock > #header,
+body.ystyle-active ytd-watch-flexy ytd-engagement-panel-section-list-renderer.ystyle-dock > #footer {
+  flex: 0 0 auto !important;
+}
+body.ystyle-active ytd-watch-flexy ytd-engagement-panel-section-list-renderer.ystyle-dock > #content {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain;
+}
+body.ystyle-active ytd-watch-flexy ytd-engagement-panel-section-list-renderer.ystyle-dock[target-id="engagement-panel-structured-description"] ytd-structured-description-content-renderer {
+  height: auto !important;
+  overflow: visible !important;
+}
+body.ystyle-active ytd-watch-flexy ytd-engagement-panel-section-list-renderer.ystyle-dock[target-id="engagement-panel-comments-section"] > #footer {
+  display: block !important;
+  visibility: visible !important;
+  position: relative !important;
+  z-index: 2 !important;
+}
+body.ystyle-active ytd-watch-flexy ytd-engagement-panel-section-list-renderer.ystyle-dock[target-id="engagement-panel-comments-section"] ytd-comment-simplebox-renderer {
+  display: flex !important;
+  visibility: visible !important;
+}
+
+/* ===== Hide duplicated title, close button, and channel row inside docked Info drawer ===== */
+body.ystyle-active ytd-watch-flexy ytd-engagement-panel-section-list-renderer.ystyle-dock[target-id="engagement-panel-structured-description"] yt-video-title-header-view-model,
+body.ystyle-active ytd-watch-flexy ytd-engagement-panel-section-list-renderer.ystyle-dock[target-id="engagement-panel-structured-description"] ytd-video-description-header-renderer #channel-info,
+body.ystyle-active ytd-watch-flexy ytd-engagement-panel-section-list-renderer.ystyle-dock[target-id="engagement-panel-structured-description"] ytd-video-description-header-renderer > #title {
+  display: none !important;
+}
+
+/* ===== Hide close (X) buttons in docked Info and Comments drawers ===== */
+body.ystyle-active ytd-watch-flexy ytd-engagement-panel-section-list-renderer.ystyle-dock[target-id="engagement-panel-comments-section"] #visibility-button,
+body.ystyle-active ytd-watch-flexy ytd-engagement-panel-section-list-renderer.ystyle-dock[target-id="engagement-panel-structured-description"] #visibility-button,
+body.ystyle-active ytd-watch-flexy ytd-engagement-panel-section-list-renderer.ystyle-dock[target-id="engagement-panel-structured-description"] yt-floating-button-view-model,
+body.ystyle-active ytd-watch-flexy ytd-engagement-panel-section-list-renderer.ystyle-dock[target-id="engagement-panel-comments-section"] button[aria-label="Close"],
+body.ystyle-active ytd-watch-flexy ytd-engagement-panel-section-list-renderer.ystyle-dock[target-id="engagement-panel-structured-description"] button[aria-label="Close"] {
+  display: none !important;
+}
+
 /* ===== YouTube panels (chapters, transcript, Ask ...) docked into the sidebar as temporary tabs ===== */
 /* until the extension has docked a freshly opened panel, keep it out of the column so it can't push anything */
-body.ystyle-active ytd-watch-flexy ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]:not(.ystyle-dock):not([target-id*="comments"]) {
+body.ystyle-active ytd-watch-flexy ytd-engagement-panel-section-list-renderer[visibility="ENGAGEMENT_PANEL_VISIBILITY_EXPANDED"]:not(.ystyle-dock):not([target-id*="comments"]):not([target-id="engagement-panel-structured-description"]) {
   position: fixed !important;
   left: -10000px !important;
   top: 0 !important;
   width: 420px !important;
-  opacity: 0 !important;
+  visibility: hidden !important;
   pointer-events: none !important;
 }
 body.ystyle-active ytd-watch-flexy ytd-engagement-panel-section-list-renderer.ystyle-dock-off {

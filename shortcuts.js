@@ -219,6 +219,12 @@
       return;
     }
 
+    // open Comments tab and focus the comment input box
+    if (key === "e") {
+      if (ys.focusComment && ys.focusComment()) swallow(e);
+      return;
+    }
+
     // scroll the open sidebar tab (smooth or instant: popup setting)
     if (key === "d" || key === "u") {
       if (ys.scrollTab && ys.scrollTab(key === "d" ? 1 : -1)) swallow(e);
