@@ -798,6 +798,45 @@
     else p.removeAttribute("is-fullscreen");
   }
 
+  function upgradeToNativeDrawer(menuid) {
+    if (!built || !isEnabled() || !isWatchPage()) return false;
+    var t = tabById(menuid);
+    if (!t || isNativeDrawerTab(t)) return false;
+    var drawer = findNativeDrawer(menuid);
+    if (!drawer) return false;
+    // Restore the fallback element back to its normal page position (CSS hides it while active).
+    if (menuid === "comments_menu") {
+      if ($("#comments_holder_old").length) {
+        $("#comments_holder_old").replaceWith(commentsdiv);
+      }
+      commentsdiv.addClass("ytd-watch").removeClass("ystyle_tab")
+        .css({ display: "", height: "", "overflow-y": "", "overflow-x": "" });
+    } else if (menuid === "meta_menu") {
+      if ($("#meta_holder_old").length) {
+        $("#meta_holder_old").replaceWith(t.div);
+      }
+      t.div.removeClass("ystyle_tab ystyle-meta-force")
+        .css({ display: "", height: "", "overflow-y": "", "overflow-x": "" });
+    }
+    var box = $("<div class='ystyle-dockbox ystyle-native-box ystyle_tab'></div>").hide().appendTo(sidebardiv);
+    t.div = box;
+    t.placeholder = null;
+    t.mode = "dock-native";
+    t.panel = drawer;
+    t.origVis = drawer.getAttribute("visibility");
+    t.origFs = drawer.hasAttribute("is-fullscreen");
+    t.onShow = menuid === "meta_menu"
+      ? function () { layoutDocks(); autoExpandMeta(); }
+      : layoutDocks;
+    if (currentTab === menuid) {
+      showOnly(menuid);
+      if (t.onShow) t.onShow();
+    } else {
+      applyHeights();
+    }
+    return true;
+  }
+
   function panelTitle(p) {
     var id = p.getAttribute("target-id") || "";
     var head = $(p).find("#header #title-text, #header #title, #title-text").first().text().replace(/\s+/g, " ").trim();
@@ -921,6 +960,8 @@
   function syncPanels() {
     if (!built || !isEnabled() || !isWatchPage()) return;
     var changed = false;
+    changed = upgradeToNativeDrawer("comments_menu") || changed;
+    changed = upgradeToNativeDrawer("meta_menu") || changed;
     // panels that were closed (YouTube's X) or removed
     tabs.filter(isTempTab).forEach(function (t) {
       if (!document.documentElement.contains(t.panel) || t.panel.getAttribute("visibility") !== PANEL_OPEN) {
@@ -965,6 +1006,8 @@
   function ensureLateTabs() {
     if (!built || !isEnabled() || !isWatchPage() || !menu) return;
     var added = addMetaTab();
+    added = upgradeToNativeDrawer("comments_menu") || added;
+    added = upgradeToNativeDrawer("meta_menu") || added;
     added = addChatTab() || added;
     added = addListTab() || added;
     if (currentTab === "meta_menu") healMeta();
