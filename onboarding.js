@@ -45,7 +45,7 @@
       tab.className = "tab" + (seg ? " ysb-seg" : "") + (i === 2 ? " focused" : "");
       var host = document.createElement("span");
       host.className = "tabhost ysb-hasicon";
-      if (m !== "text") host.insertAdjacentHTML("beforeend", YSB_ICON_SVG(t[0], "tabicon", map[t[0]]));
+      if (m !== "text") { var iconNode = YSB_ICON_NODE(t[0], "tabicon", map[t[0]]); if (iconNode) host.appendChild(iconNode); }
       if (m !== "icon") {
         var s = document.createElement("span");
         s.className = "ystyle-tablabel";

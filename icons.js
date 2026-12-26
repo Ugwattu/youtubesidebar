@@ -103,7 +103,8 @@ function YSB_RENDER_PICKER(container, selected, onChange) {
       b.title = o.label;
       b.setAttribute("aria-label", group.name + ": " + o.label);
       b.setAttribute("aria-pressed", String(current[menuid] === o.id));
-      b.innerHTML = YSB_ICON_SVG(menuid, "ip-svg", o.id);
+      var iconNode = YSB_ICON_NODE(menuid, "ip-svg", o.id);
+      if (iconNode) b.appendChild(iconNode);
       b.addEventListener("click", function () {
         current[menuid] = o.id;
         Array.prototype.forEach.call(opts.children, function (x) { x.setAttribute("aria-pressed", String(x === b)); });
@@ -115,4 +116,13 @@ function YSB_RENDER_PICKER(container, selected, onChange) {
     row.appendChild(opts);
     container.appendChild(row);
   });
+}
+
+function YSB_ICON_NODE(menuid, cls, choice) {
+  var svg = YSB_ICON_SVG(menuid, cls, choice);
+  if (!svg) return null;
+  var doc = new DOMParser().parseFromString(svg, "image/svg+xml");
+  var root = doc.documentElement;
+  if (!root || root.nodeName.toLowerCase() !== "svg") return null;
+  return document.importNode(root, true);
 }

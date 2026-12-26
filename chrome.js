@@ -1877,11 +1877,24 @@
     var changed = key !== lastUrlKey;
     var vidId = getVideoId();
     if (vidId && vidId !== lastVideoId) {
+      var prevVideoId = lastVideoId;
       lastVideoId = vidId;
       dropTempTabs(true);
       metaForcedFor = null;
       resetLooper();
       lateTabsTicks = 0; // a new video may get its playlist / description / chat late
+      if (prevVideoId !== null) {
+        userPickedTab = false;
+        if (built) {
+          var wantId = DEFAULT_TAB_IDS[S.default_tab];
+          var want = tabById(wantId);
+          if (want && want.mymenu.css("display") !== "none") {
+            activateTab(wantId, false);
+          } else if (tabById("recommend_menu")) {
+            activateTab("recommend_menu", false);
+          }
+        }
+      }
     }
     if (changed) {
       lastUrlKey = key;
