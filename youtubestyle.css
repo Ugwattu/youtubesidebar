@@ -380,3 +380,46 @@ html.ystyle-hide-shorts yt-chip-cloud-chip-renderer:has(a[title="Shorts"]) {
 #youtubestyle_menu_bar.ystyle-many .ystyle-labelhost {
   gap: 4px;
 }
+
+/* ===== ClearType (optional, off by default): opaque backdrop behind sidebar text ===== */
+/* stacking contexts for Comments, Related and Info */
+html.ystyle-cleartype body.ystyle-active ytd-watch-flexy ytd-engagement-panel-section-list-renderer.ystyle-dock > #content,
+html.ystyle-cleartype body.ystyle-active #watch7-sidebar-contents.ystyle_tab,
+html.ystyle-cleartype body.ystyle-active ytd-item-section-renderer > #contents,
+html.ystyle-cleartype body.ystyle-active ytd-comment-thread-renderer,
+html.ystyle-cleartype body.ystyle-active #description-inner,
+html.ystyle-cleartype body.ystyle-active #related #items > *,
+html.ystyle-cleartype body.ystyle-active #related #contents > *,
+html.ystyle-cleartype body.ystyle-active yt-lockup-view-model,
+html.ystyle-cleartype body.ystyle-active yt-lockup-metadata-view-model {
+  position: relative !important;
+  z-index: 0 !important;
+}
+/* solid backdrop via ::after (no layout or scroll impact) */
+html.ystyle-cleartype body.ystyle-active ytd-watch-flexy ytd-engagement-panel-section-list-renderer.ystyle-dock > #content::after,
+html.ystyle-cleartype body.ystyle-active #watch7-sidebar-contents.ystyle_tab::after,
+html.ystyle-cleartype body.ystyle-active ytd-item-section-renderer > #contents::after,
+html.ystyle-cleartype body.ystyle-active ytd-comment-thread-renderer::after,
+html.ystyle-cleartype body.ystyle-active #description-inner::after,
+html.ystyle-cleartype body.ystyle-active #related #items > *::after,
+html.ystyle-cleartype body.ystyle-active #related #contents > *::after,
+html.ystyle-cleartype body.ystyle-active yt-lockup-view-model::after,
+html.ystyle-cleartype body.ystyle-active yt-lockup-metadata-view-model::after {
+  content: "" !important;
+  position: absolute !important;
+  inset: -8px 0 !important;
+  z-index: -1 !important;
+  pointer-events: none !important;
+  background-color: #ffffff !important;
+}
+html.ystyle-cleartype[dark] body.ystyle-active ytd-watch-flexy ytd-engagement-panel-section-list-renderer.ystyle-dock > #content::after,
+html.ystyle-cleartype[dark] body.ystyle-active #watch7-sidebar-contents.ystyle_tab::after,
+html.ystyle-cleartype[dark] body.ystyle-active ytd-item-section-renderer > #contents::after,
+html.ystyle-cleartype[dark] body.ystyle-active ytd-comment-thread-renderer::after,
+html.ystyle-cleartype[dark] body.ystyle-active #description-inner::after,
+html.ystyle-cleartype[dark] body.ystyle-active #related #items > *::after,
+html.ystyle-cleartype[dark] body.ystyle-active #related #contents > *::after,
+html.ystyle-cleartype[dark] body.ystyle-active yt-lockup-view-model::after,
+html.ystyle-cleartype[dark] body.ystyle-active yt-lockup-metadata-view-model::after {
+  background-color: #0f0f0f !important;
+}

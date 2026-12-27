@@ -18,6 +18,7 @@
     menu_gradient: true, // YouTube-style buttons get the same gradient overlay as YouTube's segmented buttons
     shortcuts_enabled: true,
     hide_shorts: false, // hide YouTube Shorts everywhere (button in the YouTube header + popup switch)
+    cleartype: false, // opaque backdrop behind sidebar text so ClearType works (advanced setting)
     scroll_mode: "smooth", // keyboard tab scrolling: "smooth" or "normal" (instant)
     tab_display: "both", // tab buttons show "text", an "icon", or "both"
     tab_icons: $.extend({}, YSB_DEFAULT_ICONS) // chosen icon per tab: {meta_menu: "info-circle", ...} (see icons.js)
@@ -35,6 +36,7 @@
     S.menu_gradient = S.menu_gradient !== false;
     S.shortcuts_enabled = S.shortcuts_enabled !== false;
     S.hide_shorts = S.hide_shorts === true;
+    S.cleartype = S.cleartype === true;
     S.scroll_mode = S.scroll_mode === "normal" ? "normal" : "smooth";
     S.tab_display = S.tab_display === "text" || S.tab_display === "icon" ? S.tab_display : "both";
     S.tab_icons = YSB_NORMALIZE_ICONS(S.tab_icons);
@@ -1864,6 +1866,11 @@
     document.documentElement.classList.toggle("ystyle-hide-shorts", S.hide_shorts);
   }
 
+  // ---- ClearType (advanced setting in the extension popup) ------------------------------
+  function applyClearType() {
+    document.documentElement.classList.toggle("ystyle-cleartype", S.cleartype);
+  }
+
   // ------------------------------------------------------------- navigation
   var navTimer = null;
 
@@ -2078,6 +2085,7 @@
       if (!touched) return;
       normalizeSettings();
       if (changes.hide_shorts) applyShorts();
+      if (changes.cleartype) applyClearType();
       if (changes.tab_color && menu) menu.attr("data-ys-color", S.tab_color);
       if ((changes.tab_display || changes.tab_icons) && built) relabelTabs();
       if (changes.style) {
@@ -2090,6 +2098,7 @@
     });
 
     applyShorts();
+    applyClearType();
     setInterval(function () {
       watchLayout();
       reconcileLayout();

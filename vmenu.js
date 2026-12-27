@@ -3,7 +3,7 @@
 (function () {
   "use strict";
 
-  var DEFAULTS = { style: 11, default_tab: "2", menu_btn_style: "0", menu_gradient: true, tab_color: "white", shortcuts_enabled: true, hide_shorts: false, scroll_mode: "smooth", tab_display: "both", tab_icons: YSB_DEFAULT_ICONS };
+  var DEFAULTS = { style: 11, default_tab: "2", menu_btn_style: "0", menu_gradient: true, tab_color: "white", shortcuts_enabled: true, hide_shorts: false, cleartype: false, scroll_mode: "smooth", tab_display: "both", tab_icons: YSB_DEFAULT_ICONS };
   var STYLE_ORIG = 10;
   var STYLE_TIGHT = 11;
 
@@ -11,6 +11,7 @@
   var shortcutSwitch = document.getElementById("shortcutswitcher");
   var gradientSwitch = document.getElementById("gradientswitcher");
   var shortsSwitch = document.getElementById("shortsswitcher");
+  var cleartypeSwitch = document.getElementById("cleartypeswitcher");
   var iconPicker = document.getElementById("iconpicker");
 
   function checkRadio(name, value) {
@@ -26,6 +27,7 @@
     gradientSwitch.checked = s.menu_gradient !== false;
     gradientSwitch.disabled = String(s.menu_btn_style) !== "0"; // only applies to the YouTube button style
     shortsSwitch.checked = s.hide_shorts === true;
+    cleartypeSwitch.checked = s.cleartype === true;
     checkRadio("scroll_mode", s.scroll_mode === "normal" ? "normal" : "smooth");
     checkRadio("tab_display", s.tab_display === "text" || s.tab_display === "icon" ? s.tab_display : "both");
     YSB_RENDER_PICKER(iconPicker, s.tab_icons, function (map) {
@@ -46,6 +48,10 @@
 
   shortsSwitch.addEventListener("change", function () {
     chrome.storage.local.set({ hide_shorts: shortsSwitch.checked });
+  });
+
+  cleartypeSwitch.addEventListener("change", function () {
+    chrome.storage.local.set({ cleartype: cleartypeSwitch.checked });
   });
 
   gradientSwitch.addEventListener("change", function () {
