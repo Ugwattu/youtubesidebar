@@ -423,3 +423,16 @@ html.ystyle-cleartype[dark] body.ystyle-active yt-lockup-view-model::after,
 html.ystyle-cleartype[dark] body.ystyle-active yt-lockup-metadata-view-model::after {
   background-color: #0f0f0f !important;
 }
+
+/* loop button in the player controls */
+#movie_player #autoloopone { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 0; vertical-align: top; }
+#movie_player #autoloopone::before { content: ""; position: absolute; inset: 4px; border-radius: 50%; }
+#movie_player #autoloopone:hover::before { background: rgba(255, 255, 255, 0.1); }
+/* red underline while looping, like the captions button */
+#movie_player #autoloopone[aria-pressed="true"]::after { content: ""; position: absolute; left: calc(50% - 9px); bottom: 14%; width: 18px; height: 3px; border-radius: 3px; background: #f03; }
+
+/* Hide the close (X) button on the Playlist and Chat tabs */
+ytd-playlist-panel-renderer.ystyle_tab #trailing-button,
+body.ystyle-active ytd-playlist-panel-renderer:not([collapsed]) #trailing-button,
+body.ystyle-active ytd-live-chat-frame button[aria-label="Close"],
+body.ystyle-active ytd-live-chat-frame #close-button { display: none !important; }

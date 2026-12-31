@@ -1726,14 +1726,37 @@
     return true;
   }
 
-  function loopSvg(on) {
-    var path =
-      "M26.466,21.04 L30.966,16 L27.8,16 C26.873,11.435 22.841,8 18.001,8 C12.474,8 8,12.477 8,18 C8,23.523 12.474,28 18.001,28 C21.181,28 24.009,26.511 25.841,24.197 L24.005,22.361 C22.652,24.217 20.471,25.427 18.001,25.427 C13.899,25.427 10.569,22.101 10.569,18 C10.569,13.898 13.899,10.572 18.001,10.572 C21.407,10.572 24.268,12.871 25.142,16 L21.966,16 L26.466,21.04";
+  // Rounded 24x24 "repeat" icon, drawn like YouTube's own player icons.
+  function loopSvg() {
     return (
-      '<svg width="100%" height="100%" viewBox="0 0 36 36" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">' +
-      '<defs><path id="ytpaloop-10" d="' + path + '"' + (on ? "" : ' fill="#cccccc" fill-opacity="0.5"') + "></path></defs>" +
-      '<g><use xlink:href="#ytpaloop-10" class="ytp-svg-shadow"/><use xlink:href="#ytpaloop-10" class="ytp-svg-fill"/></g></svg>'
+      '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+      '<path d="M4 11V9a3 3 0 0 1 3-3h13M17 3l3 3-3 3M20 13v2a3 3 0 0 1-3 3H4M7 21l-3-3 3-3" ' +
+      'stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
     );
+  }
+
+  // Copies the play button's shape, so the loop button matches both the old and new player designs.
+  function styleLoopButton() {
+    var player = document.getElementById("movie_player");
+    var btn = document.getElementById("autoloopone");
+    var ref = player && player.querySelector(".ytp-play-button");
+    if (!btn || !ref || !ref.offsetWidth) return;
+    var cs = getComputedStyle(ref);
+    var clear = cs.backgroundColor === "transparent" || cs.backgroundColor === "rgba(0, 0, 0, 0)";
+    var modern = player.classList.contains("ytp-delhi-modern");
+    btn.style.width = ref.offsetWidth + "px";
+    btn.style.height = ref.offsetHeight + "px";
+    btn.style.margin = cs.margin;
+    if (parseFloat(cs.marginRight) === 0) btn.style.marginRight = "8px";
+    btn.style.borderRadius = modern && parseFloat(cs.borderRadius) === 0 ? "50%" : cs.borderRadius;
+    // don't copy the play button's hover colour
+    if (!ref.matches(":hover")) {
+      btn.style.backgroundColor = modern && clear ? "rgba(0, 0, 0, 0.3)" : cs.backgroundColor;
+    }
+    var icon = player.querySelector(".ytp-volume-icon svg");
+    var size = (icon && icon.getBoundingClientRect().width) || 24;
+    var svg = btn.querySelector("svg");
+    svg.style.width = svg.style.height = size + "px";
   }
 
   // Shows the button/markers in the state of the loop objects (also after YouTube re-renders the controls).
@@ -1742,10 +1765,12 @@
     if (btn.length === 0) return;
     var on = autoReplayWorker.status !== 0;
     btn.find("svg").remove();
-    btn.append(loopSvg(on));
+    btn.append(loopSvg());
+    btn.attr("aria-pressed", String(on));
     btn[0].title = on ? "Loop is On" : "Loop is Off";
     $("#loop_left").css("display", on ? "" : "none");
     $("#loop_right").css("display", on ? "" : "none");
+    styleLoopButton();
   }
 
   function addLoopButton() {
@@ -1755,15 +1780,7 @@
     if (playcontroldiv.length == 0) return false;
     if (playcontroldiv.find("#autoloopone").length != 0) return true;
 
-    var refBtn = player.find(".ytp-play-button");
-    var autoloopBtn = $('<button class="ytp-button" id="autoloopone"> </button>');
-    // explicit size so the button is always clickable
-    autoloopBtn.css({
-      width: (refBtn.width() || 46) + "px",
-      height: (refBtn.height() || 36) + "px",
-      "vertical-align": refBtn.css("vertical-align") || "top",
-      "margin-right": "10px"
-    });
+    var autoloopBtn = $('<button class="ytp-button" id="autoloopone" aria-label="Loop"></button>');
 
     autoloopBtn.click(function () {
       if ($("#loop_left").length == 0) {
@@ -1778,10 +1795,13 @@
       relocateChooser();
     });
 
-    autoloopBtn.append(loopSvg(false));
+    autoloopBtn.append(loopSvg());
     autoloopBtn[0].title = "Loop is Off";
     autoloopBtn.prependTo(playcontroldiv);
     paintLoopState();
+    // the play button changes size in fullscreen / theater mode: follow it
+    var play = player.find(".ytp-play-button")[0];
+    if (play && window.ResizeObserver) new ResizeObserver(styleLoopButton).observe(play);
     return true;
   }
 
